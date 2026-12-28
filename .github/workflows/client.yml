@@ -1,0 +1,26 @@
+name: Ouverture
+on: { workflow_dispatch: {} }
+jobs:
+  client:
+    strategy: { fail-fast: false, matrix: { mac: [macos-15-intel, macos-26-intel, macos-15] } }
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Mon Photobooth Perso s'ouvre
+        run: |
+          curl -fsSL -o xg.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          unzip -q xg.zip -d "$RUNNER_TEMP/xg"
+          cd ios && "$RUNNER_TEMP/xg/xcodegen/bin/xcodegen" generate
+          xcodebuild -project Booth360.xcodeproj -target MonPhotobooth -configuration Debug -sdk iphonesimulator CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E "error:|BUILD" || true
+          mkdir -p ../vues; for g in iPhone iPad; do
+            id=$(xcrun simctl list devices available | grep "$g" | head -1 | grep -oE '[0-9A-F-]{36}')
+            xcrun simctl boot "$id" || true; xcrun simctl bootstatus "$id" >/dev/null
+            xcrun simctl install "$id" build/Debug-iphonesimulator/MonPhotobooth.app
+            xcrun simctl launch "$id" fr.fwi360.monphotobooth; sleep 12
+            xcrun simctl io "$id" screenshot ../vues/$g.png
+            xcrun simctl spawn "$id" launchctl list | grep monphotobooth
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "client-vues-${{ matrix.mac }}", path: vues, retention-days: 1 }

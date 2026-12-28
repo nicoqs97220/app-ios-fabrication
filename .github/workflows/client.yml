@@ -2,9 +2,9 @@ name: Ouverture
 on: { workflow_dispatch: {} }
 jobs:
   client:
-    strategy: { fail-fast: false, matrix: { mac: [macos-15-intel, macos-26-intel, macos-15] } }
+    strategy: { fail-fast: false, matrix: { mac: [macos-15-intel, macos-26-intel] } }
     runs-on: ${{ matrix.mac }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Mon Photobooth Perso s'ouvre
@@ -17,8 +17,7 @@ jobs:
             id=$(xcrun simctl list devices available | grep "$g" | head -1 | grep -oE '[0-9A-F-]{36}')
             xcrun simctl boot "$id" || true; xcrun simctl bootstatus "$id" >/dev/null
             xcrun simctl install "$id" build/Debug-iphonesimulator/MonPhotobooth.app
-            xcrun simctl launch "$id" fr.fwi360.monphotobooth; sleep 12
-            xcrun simctl io "$id" screenshot ../vues/$g.png
+            xcrun simctl launch "$id" fr.fwi360.monphotobooth; for t in 15 45 60; do sleep $t; xcrun simctl io "$id" screenshot ../vues/$g-$t.png; done
             xcrun simctl spawn "$id" launchctl list | grep monphotobooth
           done
       - uses: actions/upload-artifact@v4

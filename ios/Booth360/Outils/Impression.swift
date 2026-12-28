@@ -51,6 +51,7 @@ final class Impression: NSObject, ObservableObject, UIPrintInteractionController
     }
 
     func imprimer(_ photo: URL) {
+        guard Marque.reglages.impression else { message = "L'impression n'est pas disponible en ce moment."; return }
         guard adresse != nil else { choisir { self.imprimer(photo) }; return }
         file.append(photo)
         relancer()
@@ -173,7 +174,9 @@ final class Impression: NSObject, ObservableObject, UIPrintInteractionController
 struct LigneImprimante: View {
     @ObservedObject var impression = Impression.partage
 
-    var body: some View {
+    @ViewBuilder var body: some View { if Marque.reglages.impression { contenu } }
+
+    @ViewBuilder private var contenu: some View {
         Button { impression.choisir() } label: {
             LabeledContent {
                 Text(impression.imprimante ?? "Choisir")

@@ -8,7 +8,7 @@ final class Compte: ObservableObject {
 
     struct Reponse: Decodable {
         let ok: Bool?; let erreur: String?; let identifiant: String?; let nom: String?; let code: String?; let cle: String?
-        let etat: String?; let fin: Double?; let coupe: Bool?; let refuses: [String]?
+        let etat: String?; let fin: Double?; let coupe: Bool?; let refuses: [String]?; let reglages: Marque.Reglages?
     }
 
     @Published private(set) var identifiant: String?
@@ -17,6 +17,7 @@ final class Compte: ObservableObject {
     @Published private(set) var fin: Date?
     @Published private(set) var coupe = false
     @Published private(set) var deconnecte = false
+    @Published private(set) var message = Marque.reglages.message
     weak var bibliotheque: Bibliotheque?
     private var enCours = false, aRefaire = false
     private let d = UserDefaults.standard
@@ -56,6 +57,7 @@ final class Compte: ObservableObject {
         fin = (j.fin ?? 0) > 0 ? Date(timeIntervalSince1970: j.fin! / 1000) : nil
         d.set(identifiant, forKey: Marque.cleIdentifiant); d.set(nom, forKey: "client.nom")
         d.set(coupe, forKey: "client.coupe"); d.set(fin?.timeIntervalSince1970 ?? 0, forKey: "client.fin")
+        if let r = j.reglages, let x = try? JSONEncoder().encode(r) { d.set(x, forKey: "client.reglages"); message = r.message }
         if let nouveau { code = nouveau; d.set(nouveau, forKey: "client.code") }
         if let c = j.cle { Galerie.garderJeton(c); EnvoisEnAttente.partage.relancer(); EvenementsEnLigne.partage.relancer() }
     }
@@ -120,12 +122,7 @@ struct InscriptionView: View {
     @Environment(\.dismiss) var fermer
     var termine: () -> Void = {}
     @State private var dejaClient = false
-    @State private var nom = ""
-    @State private var mail = ""
-    @State private var telephone = ""
-    @State private var date = Date()
-    @State private var identifiant = ""
-    @State private var code = ""
+    @State private var nom = "", mail = "", telephone = "", date = Date(), identifiant = "", code = ""
     @State private var erreur: String?
     @State private var envoi = false
     @State private var fiche = false

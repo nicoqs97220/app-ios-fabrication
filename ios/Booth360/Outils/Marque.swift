@@ -20,8 +20,23 @@ enum Marque {
         return "MPP-\(id)-"
     }
 
-    static let types: [TypeSeance] = client ? [.photo, .boomerang, .gif] : TypeSeance.allCases
-    static let typeDepart: TypeSeance = client ? .photo : .video360
+    /// Réglages communs à toutes les apps clientes, donnés par NicosS sur sa page.
+    struct Reglages: Codable, Equatable {
+        var photo = true, boomerang = true, gif = true, filtres = true, impression = true
+        var photos_max = 0, message = ""
+    }
+    static var reglages: Reglages {
+        guard client, let d = UserDefaults.standard.data(forKey: "client.reglages") else { return Reglages() }
+        return (try? JSONDecoder().decode(Reglages.self, from: d)) ?? Reglages()
+    }
+    static func autorise(_ t: TypeSeance) -> Bool {
+        guard client else { return true }
+        let r = reglages
+        switch t { case .photo: return r.photo; case .boomerang: return r.boomerang; case .gif: return r.gif; case .video360: return false }
+    }
+
+    static var types: [TypeSeance] { TypeSeance.allCases.filter(autorise) }
+    static var typeDepart: TypeSeance { client ? (types.first ?? .photo) : .video360 }
     static let sources: [SourcePrise] = client ? [.iphone, .photo] : SourcePrise.allCases
 
     /// Version client : les séances demandent une durée en cours. Rempli par ClientApp.

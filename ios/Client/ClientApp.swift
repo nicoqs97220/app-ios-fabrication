@@ -64,6 +64,7 @@ struct AccueilClientView: View {
                     }
                     .frame(maxWidth: .infinity).padding(.vertical, 10)
                 }
+                if !compte.message.isEmpty { Section { Label(compte.message, systemImage: "info.circle.fill") } }
                 Section {
                     Button { avecCompte { acces = true } } label: {
                         if compte.coupe {

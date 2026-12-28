@@ -89,7 +89,7 @@ struct BandeFiltres: View {
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 14) {
-                ForEach(FiltrePhoto.allCases) { f in
+                ForEach(Marque.reglages.filtres ? FiltrePhoto.allCases : [.original]) { f in
                     Button { filtre = f } label: {
                         VStack(spacing: 4) {
                             if let i = Self.exemples[f] {

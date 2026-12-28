@@ -3,7 +3,7 @@ on: { workflow_dispatch: {}, push: { branches: [main] } }
 concurrency: { group: fabrication, cancel-in-progress: true }
 jobs:
   ipa:
-    strategy: { fail-fast: false, matrix: { mac: [macos-15, macos-26] } }
+    strategy: { fail-fast: false, matrix: { mac: [macos-15, macos-15-intel] } }
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 30
     steps:
@@ -17,8 +17,9 @@ jobs:
         run: |
           cd ios; mkdir -p sortie; rate=0
           for c in Booth360 MonPhotobooth; do
-            xcodebuild -project Booth360.xcodeproj -target $c -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build 2>&1 | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
-            if [ -d build/Release-iphoneos/$c.app ]; then rm -rf p; mkdir -p p/Payload; cp -R build/Release-iphoneos/$c.app p/Payload/; (cd p && zip -qry ../sortie/$c.ipa Payload); else rate=1; fi
+            xcodebuild -project Booth360.xcodeproj -target $c -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > j.log 2>&1 || true
+            grep -E "error:|BUILD (SUCCEEDED|FAILED)" j.log || true
+            if grep -q "BUILD SUCCEEDED" j.log; then rm -rf p; mkdir -p p/Payload; cp -R build/Release-iphoneos/$c.app p/Payload/; (cd p && zip -qry ../sortie/$c.ipa Payload); else rate=1; fi
           done
           ls -lh sortie; exit $rate
       - uses: actions/upload-artifact@v4
@@ -29,7 +30,7 @@ jobs:
       fail-fast: false
       matrix:
         genre: [iPhone, iPad]
-        mac: [macos-26]
+        mac: [macos-15]
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 45
     steps:

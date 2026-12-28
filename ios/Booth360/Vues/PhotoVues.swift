@@ -670,7 +670,7 @@ struct ChoixInvitesView: View {
     private var grilleDecors: some View {
         var base = evenement.stylePhoto
         if style.format != base.format { base.decor = base.decor.pourAutreFormat }
-        var l: [(String, StylePhoto)] = [("Celui de la fête", StylePhoto(format: style.format, decor: base.decor, filtre: style.filtre, cadre: base.cadre, fond: base.fond))]
+        var l: [(String, StylePhoto)] = [("Celui de l'événement", StylePhoto(format: style.format, decor: base.decor, filtre: style.filtre, cadre: base.cadre, fond: base.fond))]
         for m in DecorPhoto.modeles where m.decor.avecTexte(de: base.decor) != base.decor {
             l.append((m.nom, StylePhoto(format: style.format, decor: m.decor.avecTexte(de: base.decor), filtre: style.filtre)))
         }

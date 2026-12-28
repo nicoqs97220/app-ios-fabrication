@@ -106,18 +106,18 @@ struct FicheClientView: View {
                 Section {
                     LabeledContent("État") { Text(ClientsPerso.titre(f.etat).0).bold().foregroundColor(ClientsPerso.titre(f.etat).1) }
                     LabeledContent("Fin de l'accès", value: f.fin > 0 ? jour(f.fin) : "aucun accès")
-                    LabeledContent("Date de la fête", value: f.date_fete.isEmpty ? "non donnée" : f.date_fete)
+                    LabeledContent("Date de l'événement", value: f.date_fete.isEmpty ? "non donnée" : f.date_fete)
                     if !f.mail.isEmpty, let u = URL(string: "mailto:\(f.mail)") { Link(f.mail, destination: u) }
                     if !f.telephone.isEmpty, let u = URL(string: "tel:\(f.telephone.filter { $0.isNumber || $0 == "+" })") { Link(f.telephone, destination: u) }
                     LabeledContent("Vu la dernière fois", value: jour(f.vu))
                     if f.attente > 0 { LabeledContent("Photos en attente d'envoi", value: "\(f.attente)") }
                 }
-                Section("Identifiant et code") {
+                Section("Identifiant et mot de passe") {
                     LabeledContent("Référence (fixe)") { Text(f.reference).font(.body.monospaced().bold()).textSelection(.enabled) }
                     LabeledContent("Identifiant") { Text(f.pseudo).font(.body.monospaced()).textSelection(.enabled) }
-                    LabeledContent("Code") { Text(f.code ?? "illisible").font(.body.monospaced()).textSelection(.enabled) }
-                    Button("Envoyer au client") { partage = ElementsPartage(elements: ["Mon Photobooth Perso, by 360 FWI\nIdentifiant : \(f.pseudo)\nCode : \(f.code ?? "")"]) }
-                    Button("Donner un nouveau code") { question = ("Nouveau code ? L'ancien ne marchera plus et le client devra se reconnecter.", ["nouveau_code": true]) }
+                    LabeledContent("Mot de passe") { Text(f.code ?? "illisible").font(.body.monospaced()).textSelection(.enabled) }
+                    Button("Envoyer au client") { partage = ElementsPartage(elements: ["Mon Photobooth Perso, by 360 FWI\nIdentifiant : \(f.pseudo)\nMot de passe : \(f.code ?? "")"]) }
+                    Button("Donner un nouveau mot de passe") { question = ("Nouveau mot de passe ? L'ancien ne marchera plus et le client devra se reconnecter.", ["nouveau_code": true]) }
                 }
                 Section("Achats") {
                     if f.achats.isEmpty { Text("Aucun achat.").foregroundColor(.secondary) }
@@ -131,8 +131,8 @@ struct FicheClientView: View {
                     Menu("Offrir des jours") { ForEach([1, 3, 7, 30], id: \.self) { n in Button("\(n) jour\(n > 1 ? "s" : "")") { question = ("Offrir \(n) jour\(n > 1 ? "s" : "") à \(f.nom) ?", ["offrir_jours": n]) } } }
                     if f.offert_jusqua > 0 { Button("Retirer les jours offerts", role: .destructive) { question = ("Retirer les jours offerts ?", ["offrir_jours": 0]) } }
                 }
-                Section("Ses fêtes") {
-                    if f.fetes.isEmpty { Text("Aucune fête préparée.").foregroundColor(.secondary) }
+                Section("Ses événements") {
+                    if f.fetes.isEmpty { Text("Aucun événement préparé.").foregroundColor(.secondary) }
                     ForEach(f.fetes) { e in
                         VStack(alignment: .leading, spacing: 4) {
                             Text(e.nom).font(.headline)
@@ -140,7 +140,7 @@ struct FicheClientView: View {
                             HStack {
                                 if let u = URL(string: e.galerie) { Link("Ouvrir la galerie", destination: u) }
                                 Spacer()
-                                Button("QR code") { partage = ElementsPartage(elements: ImageQR.elements(ImageQR.carte(lien: e.galerie, titre: e.nom, sousTitre: "Toutes les photos de la fête"), e.galerie)) }
+                                Button("QR code") { partage = ElementsPartage(elements: ImageQR.elements(ImageQR.carte(lien: e.galerie, titre: e.nom, sousTitre: "Toutes les photos de l'événement"), e.galerie)) }
                             }.buttonStyle(.borderless).font(.subheadline)
                         }
                     }

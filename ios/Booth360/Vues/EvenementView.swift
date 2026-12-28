@@ -143,7 +143,7 @@ struct EvenementView: View {
                     }
                 }
             } footer: {
-                Text(Marque.client ? "Un seul QR code pour toutes les photos de la fête ; à montrer ou à envoyer (WhatsApp, SMS, mail…)." : "QR code client : un seul QR pour les photos, vidéos et livre d'or ; à montrer ou à envoyer (WhatsApp, SMS, mail…).")
+                Text(Marque.client ? "Un seul QR code pour toutes les photos de l'événement ; à montrer ou à envoyer (WhatsApp, SMS, mail…)." : "QR code client : un seul QR pour les photos, vidéos et livre d'or ; à montrer ou à envoyer (WhatsApp, SMS, mail…).")
             }
 
             Section {
@@ -542,7 +542,7 @@ struct EvenementView: View {
         guard Marque.ouvert() else { accesDemande = true; return }
         guard Marque.autorise(type) else { erreur = "« \(type.titre) » n'est pas disponible en ce moment."; return }
         let maximum = Marque.reglages.photos_max
-        if maximum > 0 && CompteurPhotos.utilisees(evenement.dossier) >= maximum { erreur = "Cette fête a atteint son maximum de \(maximum) photos."; return }
+        if maximum > 0 && CompteurPhotos.utilisees(evenement.dossier) >= maximum { erreur = "Cet événement a atteint son maximum de \(maximum) photos."; return }
         if sourceEffective == .gopro && !(ble.estPrete && wifi.joignable) {
             connexion = true  // écran de connexion d'abord, la séance suit quand c'est prêt
         } else if sourceEffective == .dslr && !AppareilPhotoUSB.partage.estPret {

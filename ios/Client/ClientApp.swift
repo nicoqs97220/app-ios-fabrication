@@ -49,7 +49,7 @@ struct AccueilClientView: View {
     @State private var acces = false
     @State private var aSupprimer: EvenementLocal?
 
-    /// Un compte est demandé une seule fois, avant la première fête ou la première durée.
+    /// Un compte est demandé une seule fois, avant le premier événement ou la première durée.
     private func avecCompte(_ f: @escaping () -> Void) {
         if compte.inscrit && !compte.deconnecte { f() } else { ensuite = f; inscription = true }
     }
@@ -77,10 +77,10 @@ struct AccueilClientView: View {
                             Label("Choisir une durée", systemImage: "ticket")
                         }
                     }
-                } footer: { Text("Prépare ta fête gratuitement. La durée sert seulement à faire les photos.") }
-                Section("Mes fêtes") {
+                } footer: { Text("Prépare ton événement gratuitement. La durée sert seulement à faire les photos.") }
+                Section("Mes événements") {
                     if bibliotheque.evenements.isEmpty {
-                        Button { avecCompte { nouveau = true } } label: { Label("Préparer ma première fête", systemImage: "party.popper").font(.headline) }
+                        Button { avecCompte { nouveau = true } } label: { Label("Préparer mon premier événement", systemImage: "calendar.badge.plus").font(.headline) }
                     }
                     ForEach(bibliotheque.evenements) { e in
                         NavigationLink { EvenementView(depart: e) } label: {
@@ -95,7 +95,7 @@ struct AccueilClientView: View {
                     Button { if compte.inscrit && !compte.deconnecte { fiche = true } else { inscription = true } } label: { Label("Mon compte", systemImage: "person.crop.circle") }
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button { avecCompte { nouveau = true } } label: { Label("Nouvelle fête", systemImage: "plus.circle.fill") }
+                    Button { avecCompte { nouveau = true } } label: { Label("Nouvel événement", systemImage: "plus.circle.fill") }
                 }
             }
             .onAppear { bibliotheque.recharger() }
@@ -106,7 +106,7 @@ struct AccueilClientView: View {
             .sheet(isPresented: $fiche) { NavigationStack { CompteView().toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { fiche = false } } } } }
             .sheet(isPresented: $nouveau) { NouvelEvenementView().environmentObject(bibliotheque) }
             .sheet(isPresented: $acces) { NavigationStack { PassesView().toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { acces = false } } } } }
-            .confirmationDialog("Supprimer cette fête et toutes ses photos de cet \(Appareil.nom) ?",
+            .confirmationDialog("Supprimer cet événement et toutes ses photos de cet \(Appareil.nom) ?",
                                 isPresented: Binding(get: { aSupprimer != nil }, set: { if !$0 { aSupprimer = nil } }), titleVisibility: .visible) {
                 Button("Supprimer", role: .destructive) { if let e = aSupprimer { bibliotheque.supprimer(e) }; aSupprimer = nil }
                 Button("Annuler", role: .cancel) { aSupprimer = nil }

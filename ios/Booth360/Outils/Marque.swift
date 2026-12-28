@@ -14,7 +14,7 @@ enum Marque {
     #endif
 
     static let cleIdentifiant = "client.identifiant"
-    /// Début des références d'événement. Le serveur n'accepte d'un client que ses propres fêtes : MPP-<identifiant>-…
+    /// Début des références d'événement. Le serveur n'accepte d'un client que ses propres événements : MPP-<identifiant>-…
     static var prefixe: String {
         guard client, let id = UserDefaults.standard.string(forKey: cleIdentifiant) else { return client ? "MPP-" : "360FWI-" }
         return "MPP-\(id)-"

@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Durées vendues dans « Mon Photobooth Perso » par l'achat intégré d'Apple (décision du 28/12/2026).
 /// Une durée achetée d'avance ne commence qu'au moment où le client la démarre : on peut acheter une semaine
-/// avant la fête sans perdre un jour.
+/// avant l'événement sans perdre un jour.
 enum Duree: String, CaseIterable, Identifiable {
     case evenement, semaine, mois, sixmois, an
 
@@ -136,7 +136,7 @@ final class Passes: ObservableObject {
             case .success(.verified(let t)):
                 await relire()
                 await t.finish()
-                message = "Merci ! Ta durée est en réserve : démarre-la le jour de ta fête."
+                message = "Merci ! Ta durée est en réserve : démarre-la le jour de ton événement."
             case .success(.unverified): message = "Apple n'a pas confirmé cet achat."
             case .pending: message = "Achat en attente de validation. Il apparaîtra ici tout seul."
             case .userCancelled: break

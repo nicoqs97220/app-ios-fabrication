@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Compte du client de « Mon Photobooth Perso » : créé tout seul dans l'app ou par NicosS sur sa page.
-/// NicosS voit tout de son côté (page du PC, 360 FWI App) : durée, fêtes, problèmes.
+/// NicosS voit tout de son côté (page du PC, 360 FWI App) : durée, événements, problèmes.
 @MainActor
 final class Compte: ObservableObject {
     static let partage = Compte()
@@ -99,7 +99,7 @@ final class Compte: ObservableObject {
         if !l.contains(t) { l.append(t); d.set(Array(l.suffix(10)), forKey: "client.problemes") }
     }
 
-    /// Achats, fêtes, envois en attente et problèmes vont au serveur ; la fin de l'accès en revient.
+    /// Achats, événements, envois en attente et problèmes vont au serveur ; la fin de l'accès en revient.
     func synchroniser() async {
         guard inscrit else { return }
         if enCours { aRefaire = true; return }
@@ -143,20 +143,20 @@ struct InscriptionView: View {
                 Section {
                     LabeledContent("Référence") { Text("MPP-" + (compte.identifiant ?? "").uppercased()).font(.title3.monospaced().bold()).textSelection(.enabled) }
                     LabeledContent("Identifiant") { Text(compte.pseudo ?? "").font(.title3.monospaced().bold()).textSelection(.enabled) }
-                    LabeledContent("Code") { Text(compte.code ?? "").font(.title3.monospaced().bold()).textSelection(.enabled) }
+                    LabeledContent("Mot de passe") { Text(compte.code ?? "").font(.title3.monospaced().bold()).textSelection(.enabled) }
                 } header: { Text("Ton compte est prêt") } footer: { Text("Note-les ou fais une capture d'écran : ils servent à ouvrir ton photobooth sur un autre appareil. Tu les retrouves dans « Mon compte ».") }
                 Button("Continuer") { fermer(); termine() }.font(.headline)
             } else {
                 Picker("", selection: $dejaClient) { Text("Nouveau").tag(false); Text("J'ai déjà un compte").tag(true) }.pickerStyle(.segmented)
                 if dejaClient {
                     Section { TextField("Identifiant", text: $identifiant).textInputAutocapitalization(.never).autocorrectionDisabled()
-                        TextField("Code", text: $code).keyboardType(.numberPad) }
+                        TextField("Mot de passe", text: $code).textInputAutocapitalization(.never).autocorrectionDisabled() }
                 } else {
                     Section {
                         TextField("Ton nom", text: $nom).textContentType(.name)
                         TextField("Ton mail", text: $mail).keyboardType(.emailAddress).textContentType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
                         TextField("Ton téléphone (facultatif)", text: $telephone).keyboardType(.phonePad).textContentType(.telephoneNumber)
-                        DatePicker("Date de ta fête", selection: $date, displayedComponents: .date)
+                        DatePicker("Date de ton événement", selection: $date, displayedComponents: .date)
                     } footer: { Text("Ces informations vont à 360 FWI, seulement pour gérer ton accès et t'aider. Tu peux supprimer ton compte à tout moment dans « Mon compte ».") }
                 }
                 if let erreur { Text(erreur).foregroundColor(.red) }
@@ -193,11 +193,11 @@ struct CompteView: View {
                 LabeledContent("Référence") { Text("MPP-" + (compte.identifiant ?? "").uppercased()).font(.body.monospaced().bold()).textSelection(.enabled) }
                 LabeledContent("Nom", value: compte.nom ?? "")
                 LabeledContent("Identifiant") { Text(compte.pseudo ?? "").font(.body.monospaced()).textSelection(.enabled) }
-                LabeledContent("Code") { Text(compte.code ?? "").font(.body.monospaced()).textSelection(.enabled) }
+                LabeledContent("Mot de passe") { Text(compte.code ?? "").font(.body.monospaced()).textSelection(.enabled) }
             } footer: { Text("Pour ouvrir ton photobooth sur un autre iPhone ou iPad.") }
             Section {
                 TextField("Mon identifiant", text: $nouvelId).textInputAutocapitalization(.never).autocorrectionDisabled()
-                TextField("Mon code (6 caractères ou plus)", text: $nouveauCode).textInputAutocapitalization(.never).autocorrectionDisabled()
+                TextField("Mon mot de passe (6 caractères ou plus)", text: $nouveauCode).textInputAutocapitalization(.never).autocorrectionDisabled()
                 Button {
                     envoi = true; fait = false
                     Task {
@@ -208,7 +208,7 @@ struct CompteView: View {
                 } label: { HStack { if envoi { ProgressView() }; Text("Enregistrer") } }
                 .disabled(envoi || (nouvelId.isEmpty && nouveauCode.isEmpty))
                 if fait { Label("Enregistré", systemImage: "checkmark.circle.fill").foregroundColor(.green) }
-            } header: { Text("Choisir mon identifiant et mon code") } footer: { Text("Laisse vide ce que tu ne veux pas changer. 360 FWI voit aussi ton identifiant et ton code, pour pouvoir t'aider : n'utilise pas un mot de passe qui te sert ailleurs.") }
+            } header: { Text("Choisir mon identifiant et mon mot de passe") } footer: { Text("Laisse vide ce que tu ne veux pas changer. 360 FWI les voit aussi, pour pouvoir t'aider : n'utilise pas un mot de passe qui te sert ailleurs.") }
             if let erreur { Text(erreur).foregroundColor(.red) }
             Section { Button("Supprimer mon compte", role: .destructive) { suppression = true } } footer: { Text("Mon Photobooth Perso, by 360 FWI") }
         }

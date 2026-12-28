@@ -144,13 +144,13 @@ object Envois {
 
     private suspend fun passe(): Boolean {
         val l = withContext(Dispatchers.Main) { Stock.evenements.toList() }
-        val photos = l.flatMap { e -> e.photos.reversed().filter { !envoyee(it) }.map { e to it } }
+        val photos = l.flatMap { e -> e.fichiers.reversed().filter { !envoyee(it) }.map { e to it } }
         noter(photos.size, erreur)
         try {
             for (e in l) if (Stock.aEnvoyer(e)) Stock.mettreEnLigne(e)
             photos.forEachIndexed { i, (e, f) ->
                 if (f.exists()) {
-                    val (s, t) = Reseau.envoyer("PUT", "${BuildConfig.SERVEUR}/envoi/${Compte.cle}/${e.ref}/${f.name}", f.readBytes(), "image/jpeg", mapOf("X-Evenement-Nom" to Uri.encode(e.nom)))
+                    val (s, t) = Reseau.envoyer("PUT", "${BuildConfig.SERVEUR}/envoi/${Compte.cle}/${e.ref}/${f.name}", f.readBytes(), Evenement.mime(f), mapOf("X-Evenement-Nom" to Uri.encode(e.nom)))
                     if (s != 200) throw ErreurServeur(s, try { JSONObject(t).optString("erreur") } catch (x: Exception) { t.take(120) })
                     repere(f).writeText(t)
                 }

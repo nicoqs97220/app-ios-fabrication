@@ -56,7 +56,7 @@ fun SeanceVue(nav: Navigation, e: Evenement) {
     var permis by remember { mutableStateOf(ContextCompat.checkSelfPermission(c, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
     val demande = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { permis = it }
     var avant by remember { mutableStateOf(true) }; var etape by remember { mutableStateOf(Etape.PRET) }; var reste by remember { mutableStateOf(0) }; var pose by remember { mutableStateOf(1) }
-    var photo by remember { mutableStateOf<File?>(null) }; var image by remember { mutableStateOf<Bitmap?>(null) }; var remarques by remember { mutableStateOf<List<String>>(emptyList()) }; var erreur by remember { mutableStateOf<String?>(null) }
+    var photo by remember { mutableStateOf<File?>(null) }; val types = remember(e) { e.types }; var type by remember { mutableStateOf(types.firstOrNull() ?: "photo") }; var remarques by remember { mutableStateOf<List<String>>(emptyList()) }; var erreur by remember { mutableStateOf<String?>(null) }
     val capture = remember { ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY).build() }; val vue = remember { PreviewView(c).apply { scaleType = PreviewView.ScaleType.FILL_CENTER; implementationMode = PreviewView.ImplementationMode.COMPATIBLE } }
     val st = remember(e) { e.style }; val questions = remember(e) { e.questions.filter { it.valable } }
 
@@ -74,35 +74,57 @@ fun SeanceVue(nav: Navigation, e: Evenement) {
     }
     DisposableEffect(Unit) { onDispose { try { ProcessCameraProvider.getInstance(c).get().unbindAll() } catch (x: Exception) { } } }
 
+    var enregistre by remember { mutableStateOf(false) }
     fun lancer() {
         erreur = null; etape = Etape.POSE
         portee.launch {
             try {
                 val prises = mutableListOf<ByteArray>()
+                if (type != "photo") {
+                    for (s in 5 downTo 1) { reste = s; delay(1000) }
+                    reste = 0; enregistre = true
+                    val rafale = mutableListOf<Bitmap>(); val large = if (type == "gif") 480 else 720
+                    try {
+                        val t0 = System.nanoTime()
+                        while (rafale.size < Animation.IMAGES) {
+                            vue.bitmap?.let { b -> rafale += if (b.width > large) Bitmap.createScaledBitmap(b, large, b.height * large / b.width, true) else b }
+                            check(System.nanoTime() - t0 < 12_000_000_000L) { "l'appareil photo ne donne pas d'images." }
+                            delay(maxOf(5L, rafale.size * Animation.PAS - (System.nanoTime() - t0) / 1_000_000))
+                        }
+                    } finally { enregistre = false }
+                    etape = Etape.CALCUL
+                    val f = e.nouveauFichier(type)
+                    withContext(Dispatchers.Default) {
+                        val l = Animation.allerRetour(Animation.habiller(rafale, st, large, avant))
+                        if (type == "gif") Animation.gif(l, 8, f) else Animation.mp4(l, 20, f)
+                    }
+                    remarques = emptyList(); photo = f; Envois.relancer(); etape = if (questions.isEmpty()) Etape.FINI else Etape.QUESTIONS
+                    return@launch
+                }
                 for (n in 1..st.format.poses) {
                     pose = n
                     for (s in (if (n == 1) 5 else 4) downTo 1) { reste = s; delay(1000) }
                     reste = 0; prises += capture.prendre(c)
                 }
                 etape = Etape.CALCUL
-                val f = e.nouvellePhoto()
-                val (r, i) = withContext(Dispatchers.Default) { Dessin.composer(prises, st, f) to Dessin.lire(f.readBytes()) }
-                remarques = r; photo = f; image = i; Envois.relancer()
+                val f = e.nouveauFichier("photo")
+                remarques = withContext(Dispatchers.Default) { Dessin.composer(prises, st, f) }; photo = f; Envois.relancer()
                 etape = if (questions.isEmpty()) Etape.FINI else Etape.QUESTIONS
             } catch (x: CancellationException) { throw x } catch (x: Exception) { erreur = "La photo n'a pas pu être prise : ${x.message ?: "réessaie"}"; etape = Etape.PRET }
         }
     }
-    fun suivante() { photo = null; image = null; remarques = emptyList(); etape = Etape.PRET }
+    fun suivante() { photo = null; remarques = emptyList(); etape = Etape.PRET }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         when (etape) {
             Etape.PRET, Etape.POSE, Etape.CALCUL -> {
                 if (permis) AndroidView({ vue }, Modifier.fillMaxSize())
                 if (etape == Etape.POSE) Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (st.format.poses > 1) Text("Photo $pose sur ${st.format.poses}", color = Color.White, fontSize = 28.sp, modifier = Modifier.background(Color(0x99000000)).padding(8.dp))
+                    if (enregistre) Text("Bougez !", color = Color.White, fontSize = 48.sp, fontWeight = FontWeight.Black, modifier = Modifier.background(Color(0xCCB00020)).padding(12.dp))
+                    if (type == "photo" && st.format.poses > 1) Text("Photo $pose sur ${st.format.poses}", color = Color.White, fontSize = 28.sp, modifier = Modifier.background(Color(0x99000000)).padding(8.dp))
                     if (reste > 0) Text("$reste", color = Color.White, fontSize = 190.sp, fontWeight = FontWeight.Black)
                 }
-                if (etape == Etape.CALCUL) Column(Modifier.fillMaxSize().background(Color(0xCC000000)), Arrangement.Center, Alignment.CenterHorizontally) { CircularProgressIndicator(); Spacer(Modifier.height(16.dp)); Text("Je prépare ta photo…", color = Color.White, fontSize = 22.sp) }
+                if (etape == Etape.CALCUL) Column(Modifier.fillMaxSize().background(Color(0xCC000000)), Arrangement.Center, Alignment.CenterHorizontally) { CircularProgressIndicator(); Spacer(Modifier.height(16.dp)); Text(if (type == "photo") "Je prépare ta photo…" else "Je prépare ton animation…", color = Color.White, fontSize = 22.sp) }
                 if (etape == Etape.PRET) {
                     Row(Modifier.fillMaxWidth().statusBarsPadding().padding(12.dp), Arrangement.SpaceBetween) {
                         FilledTonalIconButton({ nav.retour() }) { Icon(Icons.Filled.Close, "Fermer") }
@@ -111,26 +133,29 @@ fun SeanceVue(nav: Navigation, e: Evenement) {
                     Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         erreur?.let { Text(it, color = Color.White, modifier = Modifier.background(Color(0xCCB00020)).padding(10.dp)) }
                         if (!permis) { Text("Autorise l'appareil photo pour faire les photos.", color = Color.White); Button({ demande.launch(Manifest.permission.CAMERA) }) { Text("Autoriser") } }
-                        else Button(::lancer, Modifier.fillMaxWidth().height(72.dp).testTag("declencher")) { Text("Prendre la photo", fontSize = 24.sp) }
+                        else if (types.size > 1) Row(Modifier.background(Color(0x99000000), androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            for (t in types) FilterChip(t == type, { type = t }, { Text(Evenement.TYPES[t]!!) }, colors = FilterChipDefaults.filterChipColors(labelColor = Color.White))
+                        }
+                        if (permis) Button(::lancer, Modifier.fillMaxWidth().height(72.dp).testTag("declencher")) { Text(if (type == "photo") "Prendre la photo" else "Lancer le ${Evenement.TYPES[type]}", fontSize = 24.sp) }
                     }
                 }
             }
             Etape.QUESTIONS -> Surface(Modifier.fillMaxSize()) { QuestionnaireVue(questions, { r -> photo?.let { Stock.ajouterReponse(e, it, r) }; etape = Etape.FINI }) { etape = Etape.FINI } }
             Etape.FINI -> Surface(Modifier.fillMaxSize()) {
                 Column(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp).testTag("resultat"), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    image?.let { Image(it.asImageBitmap(), "Ta photo", Modifier.weight(1f).fillMaxWidth(), contentScale = ContentScale.Fit) } ?: Spacer(Modifier.weight(1f))
+                    photo?.let { Souvenir(it, Modifier.weight(1f).fillMaxWidth()) } ?: Spacer(Modifier.weight(1f))
                     for (r in remarques) Note(r)
                     photo?.let { f ->
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                             Code(Envois.lien(e, f), 150)
-                            Column { Text("Scanne pour récupérer ta photo", fontWeight = FontWeight.Bold); val pret = remember(Envois.tour, f) { Envois.envoyee(f) }; Note(if (pret) "Elle est en ligne." else "Envoi en cours : le lien marche dès que c'est fini.") }
+                            Column { Text("Scanne pour récupérer ton souvenir", fontWeight = FontWeight.Bold); val pret = remember(Envois.tour, f) { Envois.envoyee(f) }; Note(if (pret) "C'est en ligne." else "Envoi en cours : le lien marche dès que c'est fini.") }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton({ partagerFichier(c, f, "image/jpeg") }) { Text("Envoyer") }
-                            if (Compte.permis("impression")) OutlinedButton({ imprimer(c, f) }) { Text("Imprimer") }
+                            OutlinedButton({ partagerFichier(c, f, Evenement.mime(f)) }) { Text("Envoyer") }
+                            if (f.extension == "jpg" && Compte.permis("impression")) OutlinedButton({ imprimer(c, f) }) { Text("Imprimer") }
                         }
                     }
-                    Grand("Photo suivante") { val plein = e.forfait > 0 && e.photos.size >= e.forfait || Compte.photosMax > 0 && e.photos.size >= Compte.photosMax; if (plein || !Compte.ouvert) nav.retour() else suivante() }
+                    Grand("Suivant") { val plein = e.forfait > 0 && e.photos.size >= e.forfait || Compte.photosMax > 0 && e.photos.size >= Compte.photosMax; if (plein && types.none { it != "photo" } || !Compte.ouvert) nav.retour() else suivante() }
                 }
             }
         }
@@ -141,7 +166,7 @@ fun SeanceVue(nav: Navigation, e: Evenement) {
 private fun QuestionnaireVue(questions: List<Question>, valider: (Map<String, String>) -> Unit, passer: () -> Unit) {
     val r = remember { mutableStateMapOf<String, String>() }
     Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        Text("Avant de récupérer ta photo", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Text("Avant de récupérer ton souvenir", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         for (q in questions) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(q.texte + if (q.obligatoire) " *" else "", style = MaterialTheme.typography.titleMedium)
             when (q.genre) {

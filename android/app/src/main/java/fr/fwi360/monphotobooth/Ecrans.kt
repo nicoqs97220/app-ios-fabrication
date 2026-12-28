@@ -209,6 +209,7 @@ fun FormulaireVue(nav: Navigation, e: Evenement?) {
     val j = remember { JSONObject((e?.j ?: Stock.vierge()).toString()) }; val depart = remember { Evenement(e?.dossier ?: File(c.cacheDir, "vide"), j) }
     var nom by remember { mutableStateOf(j.optString("nom")) }; var date by remember { mutableStateOf(j.optString("date")) }; var st by remember { mutableStateOf(depart.style) }
     var forfait by remember { mutableStateOf(depart.forfait.takeIf { it > 0 }?.toString() ?: "") }; val questions = remember { mutableStateListOf<Question>().apply { addAll(depart.questions) } }
+    var types by remember { mutableStateOf(depart.types.ifEmpty { listOf("photo") }) }
     var fondPhoto by remember { mutableStateOf<ByteArray?>(null) }; var derriere by remember { mutableStateOf<ByteArray?>(null) }; var erreur by remember { mutableStateOf<String?>(null) }
     fun temp(n: String, d: ByteArray) = File(c.cacheDir, "$n-${System.nanoTime()}.jpg").apply { writeBytes(d) }
     val prendreFond = choisirImage(2000) { fondPhoto = it; st = st.copy(fondPhoto = temp("fond", it), decor = st.decor.copy(fond = "image", marge = true)) }
@@ -219,6 +220,9 @@ fun FormulaireVue(nav: Navigation, e: Evenement?) {
             val k = Calendar.getInstance(); try { k.time = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(date)!! } catch (x: Exception) { }
             DatePickerDialog(c, { _, a, m, d -> date = String.format(Locale.US, "%04d-%02d-%02d", a, m + 1, d) }, k.get(Calendar.YEAR), k.get(Calendar.MONTH), k.get(Calendar.DAY_OF_MONTH)).show()
         }, Modifier.fillMaxWidth()) { Text("Date : ${dateLisible(date)}") }
+        Titre("Ce que les invités peuvent faire"); FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((k, t) in Evenement.TYPES) if (Compte.permis(k)) FilterChip(k in types, { types = if (k in types) (types - k).ifEmpty { types } else types + k }, { Text(t) })
+        }
         Apercu(st)
         Titre("Format de la photo"); Choix(Format.entries.map { it.cle to it.court }, st.format.cle) { st = st.copy(format = Format.de(it), decor = st.decor.copy(photoPos = emptyList())) }; Note(st.format.titre)
         Titre("Cadre"); FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -253,7 +257,7 @@ fun FormulaireVue(nav: Navigation, e: Evenement?) {
         Grand("Enregistrer") {
             if (nom.isBlank()) { erreur = "Écris le nom de l'événement."; return@Grand }
             try {
-                j.put("nom", nom.trim()).put("date", date).put("format_photo", st.format.cle).put("decor_photo", st.decor.json()).put("filtre_photo", st.filtre).put("types", JSONArray(listOf("photo")))
+                j.put("nom", nom.trim()).put("date", date).put("format_photo", st.format.cle).put("decor_photo", st.decor.json()).put("filtre_photo", st.filtre).put("types", JSONArray((if (j.optJSONArray("types")?.toString()?.contains("video360") == true) listOf("video360") else emptyList()) + Evenement.TYPES.keys.filter { it in types }))
                 for (k in listOf("fond_derriere", "fond_derriere_couleur", "beaute", "forfait_photos", "questions")) j.remove(k)
                 if (st.fondDerriere.isNotEmpty()) j.put("fond_derriere", st.fondDerriere)
                 if (st.fondDerriere == "couleur") j.put("fond_derriere_couleur", st.couleurDerriere)
@@ -270,12 +274,12 @@ fun FormulaireVue(nav: Navigation, e: Evenement?) {
 @Composable
 fun FicheVue(nav: Navigation, e: Evenement) {
     val c = LocalContext.current; var suppression by remember { mutableStateOf(false) }; var code by remember { mutableStateOf(false) }
-    val photos = remember(e, Envois.tour) { e.photos }; val reste = e.forfait - photos.size; val reponses = remember(e) { Stock.reponses(e).length() }
+    val photos = remember(e, Envois.tour) { e.photos }; val fichiers = remember(e, Envois.tour) { e.fichiers }; val reste = e.forfait - photos.size; val reponses = remember(e) { Stock.reponses(e).length() }
     val plein = (e.forfait > 0 && reste <= 0) || (Compte.photosMax > 0 && photos.size >= Compte.photosMax)
     Page(e.nom, nav, actions = { IconButton({ nav.aller(Ecran.Formulaire(e.ref)) }) { Icon(Icons.Filled.Edit, "Modifier") } }) {
         Note("${dateLisible(e.date)} · ${e.ref}")
         if (e.forfait > 0) Text(if (reste > 0) "Il reste $reste photo${if (reste > 1) "s" else ""} sur ${e.forfait}" else "Forfait de ${e.forfait} photos terminé", fontWeight = FontWeight.Bold)
-        Grand("Lancer le photobooth", !plein && Compte.permis("photo")) { nav.aller(if (Compte.ouvert) Ecran.Seance(e.ref) else Ecran.Acces) }
+        Grand("Lancer le photobooth", e.types.any { it != "photo" || !plein }) { nav.aller(if (Compte.ouvert) Ecran.Seance(e.ref) else Ecran.Acces) }
         if (!Compte.ouvert) Note("Les photos demandent une durée en cours.")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton({ code = true }) { Text("QR code de la galerie") }
@@ -284,36 +288,52 @@ fun FicheVue(nav: Navigation, e: Evenement) {
             if (reponses > 0) OutlinedButton({ partagerFichier(c, Stock.csv(e), "text/csv") }) { Text("Réponses au questionnaire ($reponses)") }
         }
         if (Envois.attente > 0) Note("${Envois.attente} photo(s) en cours d'envoi. ${Envois.erreur ?: ""}")
-        Titre("${photos.size} photo${if (photos.size > 1) "s" else ""}")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { for (f in photos.take(200)) Vignette(f, 104) { nav.aller(Ecran.Photo(e.ref, f.name)) } }
-        if (photos.isEmpty()) Apercu(e.style, 300)
+        Titre("${fichiers.size} souvenir${if (fichiers.size > 1) "s" else ""}")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { for (f in fichiers.take(200)) Vignette(f, 104) { nav.aller(Ecran.Photo(e.ref, f.name)) } }
+        if (fichiers.isEmpty()) Apercu(e.style, 300)
         TextButton({ suppression = true }) { Text("Supprimer l'événement de cet appareil", color = MaterialTheme.colorScheme.error) }
     }
     if (code) AlertDialog({ code = false }, confirmButton = { TextButton({ code = false }) { Text("Fermer") } }, title = { Text("Toutes les photos") }, text = { Code(e.lienGalerie, 260) })
-    if (suppression) Confirmer("Supprimer « ${e.nom} » ?", "Les photos et les réponses gardées sur cet appareil sont effacées. Celles déjà en ligne restent dans la galerie." + if (photos.any { !Envois.envoyee(it) }) " Attention : des photos ne sont pas encore en ligne." else "", "Oui, supprimer", { suppression = false }) { nav.accueil(); Stock.supprimer(e) }
+    if (suppression) Confirmer("Supprimer « ${e.nom} » ?", "Les photos et les réponses gardées sur cet appareil sont effacées. Celles déjà en ligne restent dans la galerie." + if (fichiers.any { !Envois.envoyee(it) }) " Attention : des photos ne sont pas encore en ligne." else "", "Oui, supprimer", { suppression = false }) { nav.accueil(); Stock.supprimer(e) }
+}
+
+/** Image fixe d'un fichier : la première image pour une vidéo. */
+fun lireVignette(f: File, cote: Int): Bitmap? = try {
+    if (f.extension == "mp4") android.media.MediaMetadataRetriever().let { r -> try { r.setDataSource(f.path); r.getFrameAtTime(0) } finally { r.release() } } else Dessin.lire(f.readBytes(), cote)
+} catch (e: Exception) { null }
+
+/** Photo, GIF qui bouge ou vidéo qui tourne en boucle. */
+@Composable
+fun Souvenir(f: File, modifier: Modifier) {
+    if (f.extension == "mp4") return androidx.compose.ui.viewinterop.AndroidView({ c -> android.widget.VideoView(c).apply { setVideoPath(f.path); setOnPreparedListener { it.isLooping = true; start() } } }, modifier)
+    if (f.extension == "gif" && android.os.Build.VERSION.SDK_INT >= 28) return androidx.compose.ui.viewinterop.AndroidView({ c -> android.widget.ImageView(c).apply {
+        scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+        try { val d = android.graphics.ImageDecoder.decodeDrawable(android.graphics.ImageDecoder.createSource(f)); setImageDrawable(d); (d as? android.graphics.drawable.Animatable)?.start() } catch (e: Exception) { }
+    } }, modifier)
+    val b by produceState<Bitmap?>(null, f) { value = withContext(Dispatchers.IO) { lireVignette(f, 2200) } }
+    Box(modifier, Alignment.Center) { b?.let { Image(it.asImageBitmap(), f.name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) } }
 }
 
 @Composable fun Code(lien: String, taille: Int) { val b = remember(lien) { qr(lien) }; Image(b.asImageBitmap(), "QR code", Modifier.size(taille.dp).testTag("qr")) }
 
 @Composable
 fun Vignette(f: File, cote: Int, clic: () -> Unit) {
-    val b by produceState<Bitmap?>(null, f) { value = withContext(Dispatchers.IO) { try { Dessin.lire(f.readBytes(), 300) } catch (e: Exception) { null } } }
+    val b by produceState<Bitmap?>(null, f) { value = withContext(Dispatchers.IO) { lireVignette(f, 300) } }
     Box(Modifier.size(cote.dp).background(Color.LightGray, RoundedCornerShape(8.dp)).clickable(onClick = clic).testTag("vignette")) { b?.let { Image(it.asImageBitmap(), f.name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) } }
 }
 
 @Composable
 fun PhotoVue(nav: Navigation, e: Evenement, nom: String) {
     val c = LocalContext.current; val f = File(e.sorties, nom); val portee = rememberCoroutineScope(); var retrait by remember { mutableStateOf(false) }; var erreur by remember { mutableStateOf<String?>(null) }
-    val b by produceState<Bitmap?>(null, f) { value = withContext(Dispatchers.IO) { try { Dessin.lire(f.readBytes()) } catch (x: Exception) { null } } }
-    Page("Photo ${nom.take(3)}", nav) {
-        b?.let { Image(it.asImageBitmap(), nom, Modifier.fillMaxWidth().heightIn(max = 520.dp), contentScale = ContentScale.Fit) }
+    Page("Souvenir ${nom.take(3)}", nav) {
+        Souvenir(f, Modifier.fillMaxWidth().height(500.dp))
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) { Code(Envois.lien(e, f), 180) }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton({ partagerFichier(c, f, "image/jpeg") }) { Text("Envoyer") }
-            if (Compte.permis("impression")) OutlinedButton({ imprimer(c, f) }) { Text("Imprimer") }
+            OutlinedButton({ partagerFichier(c, f, Evenement.mime(f)) }) { Text("Envoyer") }
+            if (f.extension == "jpg" && Compte.permis("impression")) OutlinedButton({ imprimer(c, f) }) { Text("Imprimer") }
             OutlinedButton({ retrait = true }) { Text("Retirer") }
         }
         Erreur(erreur)
     }
-    if (retrait) Confirmer("Retirer cette photo ?", "Elle disparaît de la galerie et de cette liste.", "Oui, retirer", { retrait = false }) { portee.launch { erreur = Stock.retirer(e, f); if (erreur == null) { Stock.relire(); nav.retour() } } }
+    if (retrait) Confirmer("Retirer ce souvenir ?", "Il disparaît de la galerie et de cette liste.", "Oui, retirer", { retrait = false }) { portee.launch { erreur = Stock.retirer(e, f); if (erreur == null) { Stock.relire(); nav.retour() } } }
 }

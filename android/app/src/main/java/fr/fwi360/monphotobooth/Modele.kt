@@ -129,11 +129,20 @@ class Evenement(val dossier: File, val j: JSONObject) {
     val style: Style get() = Style(Format.de(j.texteOuNul("format_photo")), Decor.de(j.optJSONObject("decor_photo")), j.texteOuNul("filtre_photo") ?: "original",
         j.texteOuNul("fond_derriere") ?: "", j.texteOuNul("fond_derriere_couleur") ?: "#F4E3D7", File(dossier, FOND_DERRIERE).takeIf { it.exists() }, j.optInt("beaute", 0).coerceIn(0, 3),
         File(dossier, "fond-photo.jpg").takeIf { it.exists() })
-    val photos: List<File> get() = sorties.listFiles { f -> f.name.endsWith("-photo.jpg") }?.sortedByDescending { it.name } ?: emptyList()
+    /** Photos seules : ce sont elles qui comptent dans le nombre prévu. */
+    val photos: List<File> get() = fichiers.filter { it.name.endsWith("-photo.jpg") }
+    val fichiers: List<File> get() = sorties.listFiles { f -> TYPES.keys.any { f.name.endsWith("-${finNom(it)}") } }?.sortedByDescending { it.name } ?: emptyList()
+    /** Ce que les invités peuvent faire ici (la vidéo 360 demande une GoPro : iPhone seulement). */
+    val types: List<String> get() = (j.optJSONArray("types")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: listOf("photo")).filter { it in TYPES && Compte.permis(it) }
     val lienGalerie: String get() = "${BuildConfig.SERVEUR}/g/$ref"
 
-    fun nouvellePhoto(): File = File(sorties, String.format(Locale.US, "%03d-%s-photo.jpg", numeroSuivant(), SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())))
-    private fun numeroSuivant() = (photos + (File(dossier, "retirees").listFiles()?.toList() ?: emptyList())).mapNotNull { it.name.take(3).toIntOrNull() }.maxOrNull()?.plus(1) ?: 1
+    fun nouveauFichier(type: String): File = File(sorties, String.format(Locale.US, "%03d-%s-${finNom(type)}", numeroSuivant(), SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())))
+    private fun numeroSuivant() = (fichiers + (File(dossier, "retirees").listFiles()?.toList() ?: emptyList())).mapNotNull { it.name.take(3).toIntOrNull() }.maxOrNull()?.plus(1) ?: 1
 
-    companion object { const val FOND_DERRIERE = "fond-derriere.jpg" }
+    companion object {
+        const val FOND_DERRIERE = "fond-derriere.jpg"
+        val TYPES = linkedMapOf("photo" to "Photo", "boomerang" to "Boomerang", "gif" to "GIF")
+        fun finNom(t: String) = when (t) { "boomerang" -> "boomerang.mp4"; "gif" -> "gif.gif"; else -> "photo.jpg" }
+        fun mime(f: File) = when (f.extension) { "mp4" -> "video/mp4"; "gif" -> "image/gif"; else -> "image/jpeg" }
+    }
 }

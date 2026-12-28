@@ -35,23 +35,35 @@ class ParcoursTest {
         ecrire("Ton nom", "Léa Essai"); ecrire("Adresse mail", "essai@example.com"); vue("02-inscription")
         toucher("Créer mon compte"); attendre("Ton compte est prêt"); vue("03-compte-pret"); toucher("Continuer")
         attendre("Nouvel événement"); ecrire("Nom de l'événement", "Anniversaire de Léa")
-        toucher("Bandelette 3"); toucher("Tropical"); ecrire("Texte sur la photo", "Léa a 30 ans"); ecrire("Deuxième ligne", "28 décembre 2026")
+        toucher("Boomerang"); toucher("GIF"); toucher("Bandelette 3"); toucher("Tropical"); ecrire("Texte sur la photo", "Léa a 30 ans"); ecrire("Deuxième ligne", "28 décembre 2026")
         r.onNodeWithText("Nom de l'événement").performScrollTo(); vue("04-formulaire")
         toucher("Couleur"); toucher("Moyen"); vue("05-retouche")
         ecrire("Facultatif", "50"); toucher("Ajouter une question"); ecrire("Question 1", "Un mot pour Léa ?"); vue("06-question")
         toucher("Enregistrer"); attendre("Lancer le photobooth"); attendre("Il reste 50 photos sur 50"); vue("07-evenement")
         toucher("Lancer le photobooth"); r.waitUntil(20000) { r.onAllNodesWithTag("declencher").fetchSemanticsNodes().isNotEmpty() }
         Thread.sleep(4000); vue("08-photobooth"); r.onNodeWithTag("declencher").performClick()
-        attendre("Avant de récupérer ta photo", 90000); ecrire("Ta réponse", "Joyeux anniversaire !"); vue("09-questionnaire"); toucher("Valider")
-        attendre("Elle est en ligne", 60000); vue("10-resultat")
+        attendre("Avant de récupérer ton souvenir", 90000); ecrire("Ta réponse", "Joyeux anniversaire !"); vue("09-questionnaire"); toucher("Valider")
+        attendre("C'est en ligne", 60000); vue("10-resultat")
         val e = Stock.evenements.single(); val f = e.photos.single()
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }; BitmapFactory.decodeFile(f.path, o)
         assertEquals(600, o.outWidth); assertEquals(1800, o.outHeight)
         assertEquals("image en ligne différente", f.length().toInt(), java.net.URL(Envois.lien(e, f)).readBytes().size)
         assertFalse("réglages pas en ligne", Stock.aEnvoyer(e)); assertEquals(1, Stock.reponses(e).length())
-        r.onNodeWithText("Photo suivante").performClick(); r.waitUntil(10000) { r.onAllNodesWithTag("declencher").fetchSemanticsNodes().isNotEmpty() }
+        r.onNodeWithText("Suivant").performClick()
+        for ((t, fin) in listOf("Boomerang" to "boomerang.mp4", "GIF" to "gif.gif")) {
+            r.waitUntil(10000) { r.onAllNodesWithTag("declencher").fetchSemanticsNodes().isNotEmpty() }
+            r.onNodeWithText(t).performClick(); r.onNodeWithTag("declencher").performClick()
+            attendre("Passer", 120000); toucher("Passer"); attendre("C'est en ligne", 60000); vue("10-$fin")
+            val x = e.fichiers.first { it.name.endsWith(fin) }; copier(x)
+            assertEquals(x.length().toInt(), java.net.URL(Envois.lien(e, x)).readBytes().size)
+            if (fin.endsWith("mp4")) android.media.MediaMetadataRetriever().run { setDataSource(x.path)
+                val d = extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)!!.toLong(); assertTrue("durée $d", d in 2000..2500); release() }
+            else assertTrue("GIF immobile", android.graphics.ImageDecoder.decodeDrawable(android.graphics.ImageDecoder.createSource(x)) is android.graphics.drawable.AnimatedImageDrawable)
+            r.onNodeWithText("Suivant").performClick()
+        }
+        r.waitUntil(10000) { r.onAllNodesWithTag("declencher").fetchSemanticsNodes().isNotEmpty() }
         r.onNodeWithContentDescription("Fermer").performClick(); attendre("Il reste 49 photos sur 50"); vue("11-apres")
-        r.onNodeWithTag("vignette").performScrollTo().performClick(); attendre("Retirer"); toucher("Retirer"); attendre("Oui, retirer"); r.onNodeWithText("Oui, retirer").performClick()
+        r.onAllNodesWithTag("vignette")[2].performScrollTo().performClick(); attendre("Retirer"); toucher("Retirer"); attendre("Oui, retirer"); r.onNodeWithText("Oui, retirer").performClick()
         attendre("Lancer le photobooth"); assertTrue(Stock.evenements.single().photos.isEmpty())
     }
 

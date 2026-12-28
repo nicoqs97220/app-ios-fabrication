@@ -20,7 +20,7 @@ android {
     // La clé de signature n'est jamais dans le code : elle arrive par l'environnement au moment de fabriquer.
     val cle = System.getenv("CLE_FICHIER")
     signingConfigs { if (cle != null) create("fwi") { storeFile = file(cle); storeType = "PKCS12"; storePassword = System.getenv("CLE_MOT"); keyAlias = "monphotobooth"; keyPassword = System.getenv("CLE_MOT") } }
-    buildTypes { release { isMinifyEnabled = false; signingConfig = signingConfigs.getByName(if (cle != null) "fwi" else "debug")   // sans la clé : version d'essai } }
+    buildTypes { release { isMinifyEnabled = false; signingConfig = signingConfigs.getByName(if (cle != null) "fwi" else "debug") } }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
 }

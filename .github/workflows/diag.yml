@@ -2,7 +2,7 @@ name: Diagnostic
 on: { workflow_dispatch: {}, push: { branches: [main], paths: ["diag/**", ".github/workflows/diag.yml"] } }
 jobs:
   mac:
-    runs-on: macos-15
+    runs-on: macos-26-intel
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4

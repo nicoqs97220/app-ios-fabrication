@@ -2,7 +2,7 @@ name: Fabrication
 on: { workflow_dispatch: {}, push: { branches: [main] } }
 jobs:
   ipa:
-    strategy: { fail-fast: false, matrix: { mac: [macos-15, macos-15-intel, macos-26] } }
+    strategy: { fail-fast: false, matrix: { mac: [macos-15-intel, macos-26-intel] } }
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 30
     steps:
@@ -25,7 +25,7 @@ jobs:
         if: always()
         with: { name: "ipa-${{ matrix.mac }}", path: ios/sortie, retention-days: 1 }
   client:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -51,7 +51,7 @@ jobs:
       fail-fast: false
       matrix:
         genre: [iPhone, iPad]
-        mac: [macos-15]
+        mac: [macos-15-intel]
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 45
     steps:

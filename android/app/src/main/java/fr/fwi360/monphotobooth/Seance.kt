@@ -70,7 +70,7 @@ fun SeanceVue(nav: Navigation, e: Evenement) {
             val f = withContext(Dispatchers.IO) { ProcessCameraProvider.getInstance(c).get() }
             val voulu = if (avant) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
             val autre = if (avant) CameraSelector.DEFAULT_BACK_CAMERA else CameraSelector.DEFAULT_FRONT_CAMERA
-            f.unbindAll(); f.bindToLifecycle(vie, if (f.hasCamera(voulu)) voulu else autre, Preview.Builder().build().also { it.surfaceProvider = vue.surfaceProvider }, capture)
+            withContext(Dispatchers.Main) { f.unbindAll(); f.bindToLifecycle(vie, if (f.hasCamera(voulu)) voulu else autre, Preview.Builder().build().also { it.surfaceProvider = vue.surfaceProvider }, capture) }
             erreur = null; break
         } catch (x: CancellationException) { throw x } catch (x: Exception) {
             android.util.Log.e("MPP", "ouverture $essai", x)
@@ -85,7 +85,7 @@ fun SeanceVue(nav: Navigation, e: Evenement) {
     var enregistre by remember { mutableStateOf(false) }
     fun lancer() {
         erreur = null; etape = Etape.POSE
-        portee.launch {
+        portee.launch(Dispatchers.Main) {
             try {
                 val prises = mutableListOf<ByteArray>()
                 if (type != "photo") {

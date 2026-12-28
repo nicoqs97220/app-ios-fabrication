@@ -1,0 +1,205 @@
+#if DEBUG
+import SwiftUI
+import AVFoundation
+import CoreImage
+
+/// Essai complet avec de faux événements, dans le simulateur (ECRAN=essai) : création, séance, montage avec cadre,
+/// QR code, envoi dans une galerie d'essai, compteur, impression. Rapport et fichiers dans Documents/essai.
+/// Absent de la version installée sur les téléphones.
+struct EssaiView: View {
+    @State var lignes: [String] = []
+
+    var body: some View {
+        ScrollView { VStack(alignment: .leading) { ForEach(lignes, id: \.self) { Text($0).font(.caption2.monospaced()) } }.padding() }
+            .task { await Essai { lignes.append($0) }.tout() }
+    }
+}
+
+@MainActor
+final class Essai {
+    let dire: (String) -> Void
+    let sortie: URL
+    let biblio = Bibliotheque()
+    private var rapport = ""
+
+    init(_ dire: @escaping (String) -> Void) {
+        self.dire = dire
+        sortie = biblio.documents.appendingPathComponent("essai", isDirectory: true)
+        try? FileManager.default.removeItem(at: sortie)
+        try? FileManager.default.createDirectory(at: sortie, withIntermediateDirectories: true)
+    }
+
+    private func note(_ ok: Bool, _ t: String) {
+        let l = (ok ? "OK    " : "ECHEC ") + t
+        rapport += l + "\n"
+        dire(l)
+        try? rapport.write(to: sortie.appendingPathComponent("rapport.txt"), atomically: true, encoding: .utf8)
+    }
+
+    private func copier(_ u: URL, _ nom: String) {
+        try? FileManager.default.copyItem(at: u, to: sortie.appendingPathComponent(nom + "." + u.pathExtension))
+    }
+
+    private func lireQR(_ i: UIImage?) -> String? {
+        guard let c = i?.cgImage else { return nil }
+        let blanc = CIImage(cgImage: c).composited(over: CIImage(color: .white).cropped(to: CGRect(x: -60, y: -60, width: c.width + 120, height: c.height + 120)))
+        let d = CIDetector(ofType: CIDetectorTypeQRCode, context: nil, options: nil)
+        return (d?.features(in: blanc).first as? CIQRCodeFeature)?.messageString
+    }
+
+    private func seance(_ e: EvenementLocal, _ type: TypeSeance, _ source: URL) async -> URL? {
+        let s = Seance()
+        await s.executer(evenement: e, type: type, source: .photo, ble: GoProBLE(), wifi: GoProWiFi(), camera: CameraIPhone(),
+                         cameraPhoto: CameraPhoto(), videoImportee: source)
+        if case .erreur(let m) = s.etape { note(false, "\(type.titre) : \(m)") }
+        for a in s.resultat?.avertissements ?? [] { note(true, "\(type.titre), remarque : \(a)") }
+        return s.resultat?.video
+    }
+
+    func tout() async {
+        do {
+            try await photos()
+            try await videos()
+            contacts()
+        } catch { note(false, "arrêt : \(error.localizedDescription)") }
+        rapport += "FIN\n"
+        try? rapport.write(to: sortie.appendingPathComponent("rapport.txt"), atomically: true, encoding: .utf8)
+        dire("FIN")
+    }
+
+    private func photos() async throws {
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("essai-photo.jpg")
+        guard let c = MontagePhoto.exemple(0, CGSize(width: 1600, height: 2000)) else { return note(false, "photo d'essai") }
+        try UIImage(cgImage: c).jpegData(compressionQuality: 0.95)?.write(to: tmp)
+        for (n, f) in FormatPhoto.allCases.enumerated() {
+            var p = ReglagesPhoto()
+            p.format = f
+            p.decor = DecorPhoto.modeles[n + 1].decor
+            p.decor.texte = "Léa & Marc"
+            p.decor.sousTexte = "28 décembre 2026"
+            p.forfait = 3
+            if f == .bandelette2 { p.decor.photoL = 0.8; p.decor.photoH = 0.6; p.decor.placer(.bas, f) }
+            let e = try biblio.creer(nom: "Essai \(f.rawValue)", date: Date(), cadre: nil, extensionCadre: "png", musique: nil,
+                                     dureeCapture: 9, types: [.photo], photo: p)
+            let relu = biblio.evenement(id: e.id)
+            note(relu?.reglages.decorPhoto == e.reglages.decorPhoto && relu?.reglages.forfaitPhotos == 3, "\(f.rawValue) : événement créé et relu")
+            guard let u = await seance(e, .photo, tmp) else { note(false, "\(f.rawValue) : pas de photo finale"); continue }
+            let i = UIImage(contentsOfFile: u.path)
+            note(i.map { Int($0.size.width * $0.scale) == f.largeur && Int($0.size.height * $0.scale) == f.hauteur } ?? false,
+                 "\(f.rawValue) : photo finale \(Int(i?.size.width ?? 0))×\(Int(i?.size.height ?? 0)), attendu \(f.largeur)×\(f.hauteur)")
+            copier(u, "final-\(f.rawValue)")
+            await verifierEnvoi(u, f.rawValue)
+            if let feuille = Impression.feuille(u) {
+                note(feuille.size.height >= feuille.size.width, "\(f.rawValue) : feuille à imprimer \(Int(feuille.size.width))×\(Int(feuille.size.height))")
+                try? feuille.jpegData(compressionQuality: 0.9)?.write(to: sortie.appendingPathComponent("feuille-\(f.rawValue).jpg"))
+            } else { note(false, "\(f.rawValue) : feuille à imprimer") }
+            if f == .bandelette3 { await compteurEtImpression(e, tmp, u) }
+        }
+    }
+
+    private func verifierEnvoi(_ u: URL, _ nom: String) async {
+        guard let l = Galerie.liensPrevus(u) else { return note(false, "\(nom) : pas de lien") }
+        note(lireQR(Galerie.qr(l.video)) == l.video, "\(nom) : QR de la photo relu, même adresse")
+        note(lireQR(Galerie.qr(l.galerie)) == l.galerie, "\(nom) : QR de la galerie relu, même adresse")
+        do {
+            let r = try await Galerie.envoyer(u)
+            note(r == l, "\(nom) : envoyé, adresse identique à celle du QR")
+            let (d, _) = try await URLSession.shared.data(from: URL(string: l.video)!)
+            note(d == (try? Data(contentsOf: u)), "\(nom) : le lien rend exactement le fichier (\(d.count / 1024) Ko)")
+        } catch { note(false, "\(nom) : envoi : \(error.localizedDescription)") }
+    }
+
+    private func compteurEtImpression(_ e: EvenementLocal, _ photo: URL, _ premiere: URL) async {
+        func verifie(_ n: Int, _ quoi: String) { let u = CompteurPhotos.utilisees(e.dossier); note(u == n, "compteur : \(quoi) → \(u) utilisée(s), attendu \(n)") }
+        verifie(1, "une photo faite")
+        let p = Impression.partage
+        if p.imprimante != nil {
+            for k in 1...2 {
+                p.imprimer(premiere)
+                for _ in 0..<120 where p.enCours { try? await Task.sleep(nanoseconds: 500_000_000) }
+                note(p.file.isEmpty && !p.enCours, "impression \(k) : \(p.message ?? "sans réponse")")
+            }
+            verifie(p.file.isEmpty ? 2 : 1, "un tirage en plus")
+        } else { note(false, "impression : pas d'imprimante d'essai") }
+        let avant = CompteurPhotos.utilisees(e.dossier)
+        guard let deux = await seance(e, .photo, photo) else { return note(false, "deuxième photo") }
+        verifie(avant + 1, "deuxième photo")
+        do {
+            try await Galerie.retirer(deux)
+            verifie(avant, "deuxième photo supprimée")
+        } catch { note(false, "suppression : \(error.localizedDescription)") }
+        // Photo faite par un autre téléphone du même événement.
+        if let a = Galerie.adresse, let j = Galerie.jeton, let url = URL(string: "\(a)/envoi/\(j)/\(Galerie.identifiant(evenement: e.dossier))/001-20260101-000000-photo.jpg") {
+            var r = URLRequest(url: url); r.httpMethod = "PUT"
+            _ = try? await URLSession.shared.upload(for: r, from: Data([1, 2, 3]))
+            await CompteurPhotos.partage.actualiser(e.dossier)
+            verifie(avant + 1, "photo d'un autre téléphone")
+        }
+    }
+
+    private func videos() async throws {
+        let cadre = UIGraphicsImageRenderer(size: CGSize(width: 1080, height: 1920), format: { let f = UIGraphicsImageRendererFormat(); f.scale = 1; f.opaque = false; return f }()).image { c in
+            UIColor.systemPink.setStroke()
+            c.cgContext.stroke(CGRect(x: 30, y: 30, width: 1020, height: 1860), width: 60)
+            ("CADRE D'ESSAI" as NSString).draw(at: CGPoint(x: 260, y: 1700), withAttributes: [.font: UIFont.boldSystemFont(ofSize: 70), .foregroundColor: UIColor.white])
+        }.pngData()
+        for (type, duree) in [(TypeSeance.video360, 9.0), (.boomerang, 2.0), (.gif, 2.0)] {
+            let film = FileManager.default.temporaryDirectory.appendingPathComponent("essai-\(type.rawValue).mov")
+            try await filmer(film, duree)
+            let e = try biblio.creer(nom: "Essai \(type.rawValue)", date: Date(), cadre: cadre, extensionCadre: "png", musique: nil,
+                                     dureeCapture: 9, types: [type])
+            guard let u = await seance(e, type, film) else { note(false, "\(type.rawValue) : pas de fichier final"); continue }
+            copier(u, "final-\(type.rawValue)")
+            if type != .gif {
+                let a = AVURLAsset(url: u), d = try await a.load(.duration).seconds
+                let voulu = PlanMontage.dureeFinale(e.reglages.pourSeance(type).montage, dureePrise: duree)
+                note(abs(d - voulu) < 0.5, String(format: "%@ : durée finale %.1f s, attendu %.1f s", type.rawValue, d, voulu))
+                let g = AVAssetImageGenerator(asset: a)
+                if let i = try? await g.image(at: CMTime(seconds: 1, preferredTimescale: 600)).image {
+                    note(i.width == 1080 && i.height == 1920, "\(type.rawValue) : image \(i.width)×\(i.height)")
+                    try? UIImage(cgImage: i).jpegData(compressionQuality: 0.8)?.write(to: sortie.appendingPathComponent("image-\(type.rawValue).jpg"))
+                }
+            }
+            await verifierEnvoi(u, type.rawValue)
+        }
+    }
+
+    /// Film d'essai : une barre qui traverse l'image.
+    private func filmer(_ u: URL, _ duree: Double) async throws {
+        try? FileManager.default.removeItem(at: u)
+        let w = try AVAssetWriter(outputURL: u, fileType: .mov)
+        let i = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 1080, AVVideoHeightKey: 1920])
+        let a = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: i, sourcePixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey as String: 1080, kCVPixelBufferHeightKey as String: 1920])
+        w.add(i)
+        guard w.startWriting() else { throw w.error ?? ErreurMontage.message("film d'essai") }
+        w.startSession(atSourceTime: .zero)
+        let ctx = CIContext(), n = Int(duree * 30)
+        for k in 0..<n {
+            while !i.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 5_000_000) }
+            var b: CVPixelBuffer?
+            if let p = a.pixelBufferPool { CVPixelBufferPoolCreatePixelBuffer(nil, p, &b) }
+            guard let b else { throw ErreurMontage.message("film d'essai") }
+            let fond = CIImage(color: CIColor(red: 0.1, green: 0.4, blue: 0.6)).cropped(to: CGRect(x: 0, y: 0, width: 1080, height: 1920))
+            let barre = CIImage(color: .yellow).cropped(to: CGRect(x: Double(k) / Double(n) * 960, y: 0, width: 120, height: 1920))
+            ctx.render(barre.composited(over: fond), to: b)
+            a.append(b, withPresentationTime: CMTime(value: Int64(k), timescale: 30))
+        }
+        i.markAsFinished()
+        await w.finishWriting()
+        if w.status != .completed { throw w.error ?? ErreurMontage.message("film d'essai") }
+    }
+
+    private func contacts() {
+        note(EnvoisClients.numero(indicatif: "+596", saisie: "0696 12 34 56") == "596696123456", "numéro de Martinique avec le 0")
+        note(EnvoisClients.numero(indicatif: "+596", saisie: "+33 6 12 34 56 78") == "33612345678", "numéro déjà international")
+        note(EnvoisClients.numero(indicatif: "+33", saisie: "06") == nil, "numéro incomplet refusé")
+        note(EnvoisClients.mailValide("lea@exemple.com") && !EnvoisClients.mailValide("lea@exemple"), "adresses mail")
+        let l = Galerie.Liens(video: "https://x/v/a/b.jpg", galerie: "https://x/g/a")
+        let t = EnvoisClients.texteCourt(evenement: "Léa & Marc", liens: l, quoi: "photo")
+        var c = URLComponents(string: "https://wa.me/596696123456")
+        c?.queryItems = [URLQueryItem(name: "text", value: t)]
+        note(URLComponents(string: c?.url?.absoluteString ?? "")?.queryItems?.first?.value == t, "message WhatsApp complet avec « & » : \(t.replacingOccurrences(of: "\n", with: " / "))")
+        note(EnvoisClients.corpsMail(evenement: "Léa & Marc", liens: l, quoi: "photo").contains(l.video), "mail avec le lien")
+    }
+}
+#endif

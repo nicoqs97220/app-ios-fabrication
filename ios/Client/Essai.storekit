@@ -1,0 +1,90 @@
+{
+ "identifier": "PHOTOBOOTH1",
+ "nonRenewingSubscriptions": [
+  {
+   "displayPrice": "19.99",
+   "familyShareable": false,
+   "internalID": "100000",
+   "localizations": [
+    {
+     "description": "Un événement",
+     "displayName": "Un événement",
+     "locale": "fr"
+    }
+   ],
+   "productID": "fr.fwi360.monphotobooth.evenement",
+   "referenceName": "Un événement",
+   "type": "NonRenewingSubscription"
+  },
+  {
+   "displayPrice": "24.99",
+   "familyShareable": false,
+   "internalID": "100001",
+   "localizations": [
+    {
+     "description": "Une semaine",
+     "displayName": "Une semaine",
+     "locale": "fr"
+    }
+   ],
+   "productID": "fr.fwi360.monphotobooth.semaine",
+   "referenceName": "Une semaine",
+   "type": "NonRenewingSubscription"
+  },
+  {
+   "displayPrice": "49.99",
+   "familyShareable": false,
+   "internalID": "100002",
+   "localizations": [
+    {
+     "description": "Un mois",
+     "displayName": "Un mois",
+     "locale": "fr"
+    }
+   ],
+   "productID": "fr.fwi360.monphotobooth.mois",
+   "referenceName": "Un mois",
+   "type": "NonRenewingSubscription"
+  },
+  {
+   "displayPrice": "199.99",
+   "familyShareable": false,
+   "internalID": "100003",
+   "localizations": [
+    {
+     "description": "Six mois",
+     "displayName": "Six mois",
+     "locale": "fr"
+    }
+   ],
+   "productID": "fr.fwi360.monphotobooth.sixmois",
+   "referenceName": "Six mois",
+   "type": "NonRenewingSubscription"
+  },
+  {
+   "displayPrice": "299.99",
+   "familyShareable": false,
+   "internalID": "100004",
+   "localizations": [
+    {
+     "description": "Un an",
+     "displayName": "Un an",
+     "locale": "fr"
+    }
+   ],
+   "productID": "fr.fwi360.monphotobooth.an",
+   "referenceName": "Un an",
+   "type": "NonRenewingSubscription"
+  }
+ ],
+ "products": [],
+ "settings": {
+  "_locale": "fr",
+  "_storefront": "FRA"
+ },
+ "subscriptionGroups": [],
+ "version": {
+  "major": 3,
+  "minor": 0
+ }
+}

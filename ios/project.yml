@@ -1,0 +1,158 @@
+# Projet Xcode généré par XcodeGen (https://github.com/yonaskolb/XcodeGen) :
+#   cd ios && xcodegen generate
+# Le Mac de GitHub Actions le fait tout seul (voir .github/workflows/ios.yml).
+name: Booth360
+options:
+  bundleIdPrefix: fr.fwi360
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+  developmentLanguage: fr
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.6.2"
+    CURRENT_PROJECT_VERSION: "18"
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: ""
+    CODE_SIGNING_REQUIRED: "NO"
+    DEVELOPMENT_TEAM: ""
+
+targets:
+  Booth360:
+    type: application
+    platform: iOS
+    sources:
+      - path: Booth360
+        excludes:
+          - "Info.plist"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: fr.fwi360.booth360
+        PRODUCT_NAME: Booth360
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: "NO"
+        ENABLE_PREVIEWS: "NO"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: Booth360/Info.plist
+      properties:
+        CFBundleDevelopmentRegion: fr
+        GalerieURL: ""
+        CFBundleDisplayName: "360 FWI App"
+        CFBundleExecutable: $(EXECUTABLE_NAME)
+        CFBundleIdentifier: $(PRODUCT_BUNDLE_IDENTIFIER)
+        CFBundleInfoDictionaryVersion: "6.0"
+        CFBundleName: $(PRODUCT_NAME)
+        CFBundlePackageType: APPL
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        UIRequiredDeviceCapabilities: [arm64]
+        UILaunchStoryboardName: LaunchScreen
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        "UISupportedInterfaceOrientations~ipad": [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown]
+        UIRequiresFullScreen: true
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        ITSAppUsesNonExemptEncryption: false
+        # La GoPro parle en HTTP simple (10.5.5.9:8080). NSAllowsLocalNetworking est volontairement absent :
+        # sa présence ferait ignorer NSAllowsArbitraryLoads.
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        NSBluetoothAlwaysUsageDescription: "Le Bluetooth pilote la GoPro : lancer et arrêter l'enregistrement, allumer son Wi-Fi."
+        NSLocalNetworkUsageDescription: "Le réseau local sert à récupérer les vidéos sur le Wi-Fi de la GoPro et à imprimer les photos."
+        NSCameraUsageDescription: "Pour prendre les photos, boomerangs et GIF, filmer la séance 360, et piloter un appareil photo branché en USB."
+        NSPhotoLibraryAddUsageDescription: "Pour enregistrer les photos et vidéos dans Photos."
+        NSPhotoLibraryUsageDescription: "Pour choisir une photo ou une vidéo déjà faite, et les cadres."
+
+  MonPhotobooth:
+    type: application
+    platform: iOS
+    sources:
+      - path: Booth360
+        excludes:
+          - "Info.plist"
+          - "Booth360App.swift"
+          - "Vues/Demo.swift"
+          - "Vues/Essai.swift"
+      - path: Client
+        excludes: ["Info.plist", "Essai.storekit"]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: fr.fwi360.monphotobooth
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) CLIENT"
+        PRODUCT_NAME: MonPhotobooth
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: "NO"
+        ENABLE_PREVIEWS: "NO"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIconClient
+    info:
+      path: Client/Info.plist
+      properties:
+        CFBundleDevelopmentRegion: fr
+        GalerieURL: ""
+        CFBundleDisplayName: "Mon Photobooth"
+        CFBundleExecutable: $(EXECUTABLE_NAME)
+        CFBundleIdentifier: $(PRODUCT_BUNDLE_IDENTIFIER)
+        CFBundleInfoDictionaryVersion: "6.0"
+        CFBundleName: $(PRODUCT_NAME)
+        CFBundlePackageType: APPL
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        UIRequiredDeviceCapabilities: [arm64]
+        UILaunchStoryboardName: LaunchScreen
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        "UISupportedInterfaceOrientations~ipad": [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown]
+        UIRequiresFullScreen: true
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        ITSAppUsesNonExemptEncryption: false
+        # La GoPro parle en HTTP simple (10.5.5.9:8080). NSAllowsLocalNetworking est volontairement absent :
+        # sa présence ferait ignorer NSAllowsArbitraryLoads.
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        NSBluetoothAlwaysUsageDescription: "Le Bluetooth pilote la GoPro : lancer et arrêter l'enregistrement, allumer son Wi-Fi."
+        NSLocalNetworkUsageDescription: "Le réseau local sert à récupérer les vidéos sur le Wi-Fi de la GoPro et à imprimer les photos."
+        NSCameraUsageDescription: "Pour prendre les photos, boomerangs et GIF, filmer la séance 360, et piloter un appareil photo branché en USB."
+        NSPhotoLibraryAddUsageDescription: "Pour enregistrer les photos et vidéos dans Photos."
+        NSPhotoLibraryUsageDescription: "Pour choisir une photo ou une vidéo déjà faite, et les cadres."
+
+  # Essais au doigt dans le simulateur (jamais dans l'app installée) : voir .github/workflows/essai.yml
+  EssaisTactiles:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [EssaisTactiles]
+    dependencies:
+      - target: Booth360
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: fr.fwi360.booth360.essais
+        GENERATE_INFOPLIST_FILE: "YES"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        TEST_TARGET_NAME: Booth360
+
+schemes:
+  Essais:
+    build:
+      targets:
+        Booth360: all
+        EssaisTactiles: [test]
+    test:
+      config: Debug
+      targets: [EssaisTactiles]
+  Client:
+    build:
+      targets:
+        MonPhotobooth: all
+    run:
+      config: Debug
+      storeKitConfiguration: Client/Essai.storekit

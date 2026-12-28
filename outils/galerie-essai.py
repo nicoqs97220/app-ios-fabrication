@@ -25,12 +25,17 @@ class H(http.server.BaseHTTPRequestHandler):
         if p[0] == "connexion":
             i = json.loads(d)["identifiant"]
             return s.rep(200, {"ok": True, "nom": "Essai", "identifiant": i, "role": i, "session": "essai", "cle": "essai"})
+        if p[0] == "client":   # compte d'essai de Mon Photobooth Perso (version Android)
+            return s.rep(200, {"ok": True, "identifiant": "essai1", "pseudo": "essai1", "nom": "Essai", "fin": 4102444800000, "coupe": False,
+                               **({"code": "12345678", "cle": "essai"} if p[1] == "inscription" else {})})
         if len(p) == 5 and p[2] == "retirer":
             RETIRES.add((p[3], p[4]))
         s.rep(200, {"ok": True})
 
     def do_GET(s):
         p = s.path.split("?")[0].strip("/").split("/")
+        if p[0] == "tarifs":
+            return s.rep(200, {"durees": [{"id": "jour", "titre": "Un jour", "prix": 19.99}]})
         if p[0] == "l":
             t = {f: len(v[0]) for (e, f), v in F.items() if e == p[1]}
             return s.rep(200, {"fichiers": list(t), "tailles": t, "visibles": [f for f in t if (p[1], f) not in RETIRES]})

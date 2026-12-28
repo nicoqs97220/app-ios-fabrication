@@ -1,0 +1,69 @@
+package fr.fwi360.monphotobooth
+
+import android.app.Application
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import kotlinx.coroutines.launch
+
+class App : Application() {
+    override fun onCreate() { super.onCreate(); Compte.ouvrir(this); Stock.ouvrir(this); Envois.ouvrir(this) }
+}
+
+sealed interface Ecran {
+    data object Accueil : Ecran
+    data class Inscription(val suite: Ecran?) : Ecran
+    data object MonCompte : Ecran
+    data object Acces : Ecran
+    data class Formulaire(val ref: String?) : Ecran
+    data class Fiche(val ref: String) : Ecran
+    data class Seance(val ref: String) : Ecran
+    data class Photo(val ref: String, val nom: String) : Ecran
+}
+
+class Navigation {
+    private val pile = mutableStateListOf<Ecran>(Ecran.Accueil)
+    val haut get() = pile.last()
+    val racine get() = pile.size == 1
+    fun aller(e: Ecran) { pile.add(e) }
+    fun remplacer(e: Ecran) { pile.add(e); pile.removeAt(pile.size - 2) }
+    fun retour() { if (pile.size > 1) pile.removeAt(pile.size - 1) }
+    fun accueil() { while (pile.size > 1) pile.removeAt(pile.size - 1) }
+}
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b); enableEdgeToEdge()
+        setContent {
+            val c = if (isSystemInDarkTheme()) darkColorScheme(primary = Color(0xFFE8B84B), onPrimary = Color(0xFF2A1E00)) else lightColorScheme(primary = Color(0xFF8A5A00), onPrimary = Color.White)
+            MaterialTheme(colorScheme = c) { Surface(Modifier.fillMaxSize()) { Contenu() } }
+        }
+    }
+}
+
+@Composable
+fun Contenu() {
+    val nav = remember { Navigation() }; val portee = rememberCoroutineScope()
+    LifecycleResumeEffect(Unit) { Envois.relancer(); portee.launch { Compte.synchroniser() }; onPauseOrDispose { } }
+    BackHandler(!nav.racine) { nav.retour() }
+    fun evenement(ref: String) = Stock.evenements.firstOrNull { it.ref == ref }
+    when (val e = nav.haut) {
+        Ecran.Accueil -> AccueilVue(nav)
+        is Ecran.Inscription -> InscriptionVue(nav, e.suite)
+        Ecran.MonCompte -> CompteVue(nav)
+        Ecran.Acces -> AccesVue(nav)
+        is Ecran.Formulaire -> key(e) { FormulaireVue(nav, e.ref?.let(::evenement)) }
+        is Ecran.Fiche -> evenement(e.ref)?.let { FicheVue(nav, it) } ?: LaunchedEffect(e) { nav.accueil() }
+        is Ecran.Seance -> evenement(e.ref)?.let { SeanceVue(nav, it) } ?: LaunchedEffect(e) { nav.accueil() }
+        is Ecran.Photo -> evenement(e.ref)?.let { PhotoVue(nav, it, e.nom) } ?: LaunchedEffect(e) { nav.accueil() }
+    }
+}

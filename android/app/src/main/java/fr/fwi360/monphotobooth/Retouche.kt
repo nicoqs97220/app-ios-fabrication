@@ -36,6 +36,15 @@ object Retouche {
             val v = ((m.buffer.float - 0.35f) / 0.4f).coerceIn(0f, 1f); somme += v; p[k] = (v * 255).toInt() shl 24
         }
         garderLesInvites(p, m.width, m.height)
+        // Sécurité, comme sur iPhone : si un visage reconnu disparaît avec le décor, le détourage est faux et la photo reste entière.
+        val v = try { Tasks.await(visages.process(InputImage.fromBitmap(origine, 0)), 30, TimeUnit.SECONDS).map { it.boundingBox } } catch (e: Exception) { emptyList() }
+        val haut = v.maxOfOrNull { it.height() } ?: 0; val kx = m.width.toFloat() / b.width; val ky = m.height.toFloat() / b.height
+        for (r in v) if (r.height() >= haut * 0.6f) {
+            var t = 0L; var q = 0
+            for (y in ((r.top + r.height() * 0.2f) * ky).toInt().coerceAtLeast(0) until ((r.bottom - r.height() * 0.2f) * ky).toInt().coerceAtMost(m.height))
+                for (x in ((r.left + r.width() * 0.2f) * kx).toInt().coerceAtLeast(0) until ((r.right - r.width() * 0.2f) * kx).toInt().coerceAtMost(m.width)) { t += p[y * m.width + x] ushr 24; q++ }
+            if (q > 0 && t / q < 153) return b to "Le fond n'a pas pu être retiré sur cette photo : elle garde son vrai décor."
+        }
         if (somme / n < 0.01) return b to "Personne n'a été reconnu sur cette photo : elle garde son vrai décor."
         val masque = Bitmap.createBitmap(p, m.width, m.height, Bitmap.Config.ARGB_8888)
         val z = RectF(0f, 0f, b.width.toFloat(), b.height.toFloat()); val lisse = Paint(Paint.FILTER_BITMAP_FLAG)

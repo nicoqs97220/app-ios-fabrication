@@ -1,6 +1,5 @@
 name: Fabrication
 on: { workflow_dispatch: {}, push: { branches: [main] } }
-concurrency: { group: fabrication, cancel-in-progress: true }
 jobs:
   ipa:
     strategy: { fail-fast: false, matrix: { mac: [macos-15, macos-15-intel, macos-26] } }
@@ -87,7 +86,7 @@ jobs:
           cat essai/rapport.txt
           xcrun simctl uninstall "$ID" fr.fwi360.booth360
       - name: Parcours au doigt
-        if: always()
+        if: success() || failure()
         run: |
           cd ios
           xcodebuild test-without-building -project Booth360.xcodeproj -scheme Essais -destination "id=$ID" -derivedDataPath dd -resultBundlePath ../doigt.xcresult 2>&1 | grep -E "Test Case|error:|introuvable|Executed" || true

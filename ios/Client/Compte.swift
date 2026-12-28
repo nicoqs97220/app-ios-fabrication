@@ -1,17 +1,19 @@
 import SwiftUI
 
-/// Compte du client de « Mon Photobooth Perso » : inscription dans l'app, identifiant et code donnés par le serveur.
+/// Compte du client de « Mon Photobooth Perso » : créé tout seul dans l'app ou par NicosS sur sa page.
 /// NicosS voit tout de son côté (page du PC, 360 FWI App) : durée, fêtes, problèmes.
 @MainActor
 final class Compte: ObservableObject {
     static let partage = Compte()
 
     struct Reponse: Decodable {
-        let ok: Bool?; let erreur: String?; let identifiant: String?; let nom: String?; let code: String?; let cle: String?
+        let ok: Bool?; let erreur: String?; let identifiant: String?; let pseudo: String?; let nom: String?; let code: String?; let cle: String?
         let etat: String?; let fin: Double?; let coupe: Bool?; let refuses: [String]?; let reglages: Marque.Reglages?
     }
 
     @Published private(set) var identifiant: String?
+    /// Nom de connexion affiché : celui choisi par le client, sinon l'identifiant d'origine.
+    @Published private(set) var pseudo: String?
     @Published private(set) var code: String?
     @Published private(set) var nom: String?
     @Published private(set) var fin: Date?
@@ -24,7 +26,7 @@ final class Compte: ObservableObject {
 
     private init() {
         identifiant = d.string(forKey: Marque.cleIdentifiant)
-        code = d.string(forKey: "client.code"); nom = d.string(forKey: "client.nom")
+        pseudo = d.string(forKey: "client.pseudo"); code = d.string(forKey: "client.code"); nom = d.string(forKey: "client.nom")
         coupe = d.bool(forKey: "client.coupe")
         let f = d.double(forKey: "client.fin"); fin = f > 0 ? Date(timeIntervalSince1970: f) : nil
     }
@@ -53,7 +55,7 @@ final class Compte: ObservableObject {
     }
 
     private func garder(_ j: Reponse, code nouveau: String?) {
-        identifiant = j.identifiant; nom = j.nom; coupe = j.coupe ?? false; deconnecte = false
+        identifiant = j.identifiant; pseudo = j.pseudo ?? j.identifiant; d.set(pseudo, forKey: "client.pseudo"); nom = j.nom; coupe = j.coupe ?? false; deconnecte = false
         fin = (j.fin ?? 0) > 0 ? Date(timeIntervalSince1970: j.fin! / 1000) : nil
         d.set(identifiant, forKey: Marque.cleIdentifiant); d.set(nom, forKey: "client.nom")
         d.set(coupe, forKey: "client.coupe"); d.set(fin?.timeIntervalSince1970 ?? 0, forKey: "client.fin")
@@ -69,6 +71,14 @@ final class Compte: ObservableObject {
         } catch { return error.localizedDescription }
     }
 
+    /// Le client choisit son identifiant et son code. 360 FWI voit les nouveaux sur sa page.
+    func modifier(identifiant: String, code: String) async -> String? {
+        do {
+            let j = try await appeler("modifier", ["cle": Galerie.jeton ?? "", "pseudo": identifiant, "code": code])
+            garder(j, code: j.code); return nil
+        } catch { return error.localizedDescription }
+    }
+
     func connecter(identifiant: String, code: String) async -> String? {
         do { garder(try await appeler("connexion", ["identifiant": identifiant, "code": code]), code: code); await synchroniser(); return nil }
         catch { return error.localizedDescription }
@@ -77,8 +87,8 @@ final class Compte: ObservableObject {
     func supprimer() async -> String? {
         do {
             _ = try await appeler("supprimer", ["cle": Galerie.jeton ?? ""])
-            for k in [Marque.cleIdentifiant, "client.nom", "client.code", "client.fin", "client.coupe"] { d.removeObject(forKey: k) }
-            Galerie.oublierJeton(); identifiant = nil; code = nil; nom = nil; fin = nil; coupe = false
+            for k in [Marque.cleIdentifiant, "client.pseudo", "client.nom", "client.code", "client.fin", "client.coupe"] { d.removeObject(forKey: k) }
+            Galerie.oublierJeton(); identifiant = nil; pseudo = nil; code = nil; nom = nil; fin = nil; coupe = false
             return nil
         } catch { return error.localizedDescription }
     }
@@ -131,7 +141,7 @@ struct InscriptionView: View {
         Form {
             if fiche {
                 Section {
-                    LabeledContent("Identifiant") { Text(compte.identifiant ?? "").font(.title3.monospaced().bold()).textSelection(.enabled) }
+                    LabeledContent("Identifiant") { Text(compte.pseudo ?? "").font(.title3.monospaced().bold()).textSelection(.enabled) }
                     LabeledContent("Code") { Text(compte.code ?? "").font(.title3.monospaced().bold()).textSelection(.enabled) }
                 } header: { Text("Ton compte est prêt") } footer: { Text("Note-les ou fais une capture d'écran : ils servent à ouvrir ton photobooth sur un autre appareil. Tu les retrouves dans « Mon compte ».") }
                 Button("Continuer") { fermer(); termine() }.font(.headline)
@@ -170,15 +180,33 @@ struct CompteView: View {
     @ObservedObject var compte = Compte.partage
     @Environment(\.dismiss) var fermer
     @State private var suppression = false
+    @State private var nouvelId = ""
+    @State private var nouveauCode = ""
+    @State private var envoi = false
+    @State private var fait = false
     @State private var erreur: String?
 
     var body: some View {
         List {
             Section {
                 LabeledContent("Nom", value: compte.nom ?? "")
-                LabeledContent("Identifiant") { Text(compte.identifiant ?? "").font(.body.monospaced()).textSelection(.enabled) }
+                LabeledContent("Identifiant") { Text(compte.pseudo ?? "").font(.body.monospaced()).textSelection(.enabled) }
                 LabeledContent("Code") { Text(compte.code ?? "").font(.body.monospaced()).textSelection(.enabled) }
-            } footer: { Text("Pour ouvrir ton photobooth sur un autre iPhone ou iPad : « J'ai déjà un compte ».") }
+            } footer: { Text("Pour ouvrir ton photobooth sur un autre iPhone ou iPad.") }
+            Section {
+                TextField("Mon identifiant", text: $nouvelId).textInputAutocapitalization(.never).autocorrectionDisabled()
+                TextField("Mon code (6 caractères ou plus)", text: $nouveauCode).textInputAutocapitalization(.never).autocorrectionDisabled()
+                Button {
+                    envoi = true; fait = false
+                    Task {
+                        erreur = await compte.modifier(identifiant: nouvelId.trimmingCharacters(in: .whitespaces), code: nouveauCode.trimmingCharacters(in: .whitespaces))
+                        envoi = false; fait = erreur == nil
+                        if fait { nouvelId = ""; nouveauCode = "" }
+                    }
+                } label: { HStack { if envoi { ProgressView() }; Text("Enregistrer") } }
+                .disabled(envoi || (nouvelId.isEmpty && nouveauCode.isEmpty))
+                if fait { Label("Enregistré", systemImage: "checkmark.circle.fill").foregroundColor(.green) }
+            } header: { Text("Choisir mon identifiant et mon code") } footer: { Text("Laisse vide ce que tu ne veux pas changer. 360 FWI voit aussi ton identifiant et ton code, pour pouvoir t'aider : n'utilise pas un mot de passe qui te sert ailleurs.") }
             if let erreur { Text(erreur).foregroundColor(.red) }
             Section { Button("Supprimer mon compte", role: .destructive) { suppression = true } } footer: { Text("Mon Photobooth Perso, by 360 FWI") }
         }

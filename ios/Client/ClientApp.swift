@@ -70,7 +70,7 @@ struct AccueilClientView: View {
                         if compte.coupe {
                             Label("Accès arrêté : contacte 360 FWI", systemImage: "exclamationmark.triangle.fill").foregroundColor(.red)
                         } else if let fin = passes.fin {
-                            Label("Accès ouvert jusqu'au \(fin.formatted(date: .abbreviated, time: .shortened))", systemImage: "checkmark.seal.fill").foregroundColor(.green)
+                            Label(fin.timeIntervalSince1970 > 4_099_000_000 ? "Accès ouvert" : "Accès ouvert jusqu'au \(fin.formatted(date: .abbreviated, time: .shortened))", systemImage: "checkmark.seal.fill").foregroundColor(.green)
                         } else if !passes.reserve.isEmpty {
                             Label("Une durée t'attend : touche pour la démarrer", systemImage: "play.circle.fill")
                         } else {

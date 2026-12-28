@@ -168,7 +168,7 @@ struct PassesView: View {
         List {
             if compte.coupe { Label("Accès arrêté par 360 FWI : contacte-nous.", systemImage: "exclamationmark.triangle.fill").foregroundColor(.red) }
             if let fin = passes.fin {
-                Section { Label("Accès ouvert jusqu'au \(fin.formatted(date: .long, time: .shortened))", systemImage: "checkmark.seal.fill").foregroundColor(.green) }
+                Section { Label(fin.timeIntervalSince1970 > 4_099_000_000 ? "Accès ouvert" : "Accès ouvert jusqu'au \(fin.formatted(date: .long, time: .shortened))", systemImage: "checkmark.seal.fill").foregroundColor(.green) }
             }
             if !passes.reserve.isEmpty {
                 Section {

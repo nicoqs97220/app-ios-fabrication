@@ -7,7 +7,7 @@ final class ClientsPerso: ObservableObject {
     static let partage = ClientsPerso()
 
     struct Resume: Decodable, Identifiable {
-        let identifiant: String; let nom: String; let mail: String; let telephone: String; let date_fete: String
+        let identifiant: String; let pseudo: String; let nom: String; let mail: String; let telephone: String; let date_fete: String
         let etat: String; let fin: Double; let vu: Double; let attente: Int; let problemes: Int; let dernier_probleme: String; let fetes: Int
         var id: String { identifiant }
     }
@@ -15,7 +15,7 @@ final class ClientsPerso: ObservableObject {
         struct Achat: Decodable, Identifiable { let id: String; let titre: String; let achete: Double; let demarre: Double; let fin: Double; let prix: Double?; let monnaie: String?; let revoque: Double }
         struct Fete: Decodable, Identifiable { let ref: String; let nom: String; let date: String; let photos: Int; let forfait: Int; let fichiers: Int; let octets: Double; let galerie: String; var id: String { ref } }
         struct Probleme: Decodable { let texte: String; let le: Double }
-        let identifiant: String; let nom: String; let mail: String; let telephone: String; let date_fete: String; let etat: String; let fin: Double
+        let identifiant: String; let pseudo: String; let nom: String; let mail: String; let telephone: String; let date_fete: String; let etat: String; let fin: Double
         let offert_jusqua: Double; let coupe: Bool; let code: String?; let note: String; let achats: [Achat]; let fetes: [Fete]; let problemes: [Probleme]; let attente: Int; let vu: Double
     }
 
@@ -29,7 +29,7 @@ final class ClientsPerso: ObservableObject {
         case "termine": return ("Terminé", .secondary)
         case "coupe": return ("Coupé", .red)
         case "supprime": return ("Compte supprimé", .secondary)
-        default: return ("Inscrit, rien acheté", .orange)
+        default: return ("Compte créé, pas de forfait", .orange)
         }
     }
 
@@ -50,18 +50,18 @@ final class ClientsPerso: ObservableObject {
     }
 }
 
-private func jour(_ ms: Double) -> String { ms > 0 ? Date(timeIntervalSince1970: ms / 1000).formatted(date: .abbreviated, time: .shortened) : "jamais" }
+private func jour(_ ms: Double) -> String { ms > 4_099_000_000_000 ? "sans fin" : ms > 0 ? Date(timeIntervalSince1970: ms / 1000).formatted(date: .abbreviated, time: .shortened) : "jamais" }
 
 struct ClientsView: View {
     @ObservedObject var clients = ClientsPerso.partage
     @State private var recherche = ""
     private var vus: [ClientsPerso.Resume] {
-        recherche.isEmpty ? clients.liste : clients.liste.filter { [$0.nom, $0.mail, $0.telephone, $0.identifiant].joined(separator: " ").localizedCaseInsensitiveContains(recherche) }
+        recherche.isEmpty ? clients.liste : clients.liste.filter { [$0.nom, $0.mail, $0.telephone, $0.identifiant, $0.pseudo].joined(separator: " ").localizedCaseInsensitiveContains(recherche) }
     }
     var body: some View {
         List {
             if let e = clients.erreur { Text(e).foregroundColor(.orange) }
-            if clients.liste.isEmpty && clients.erreur == nil { Text("Aucun client pour l'instant. Ils apparaissent dès leur inscription dans Mon Photobooth Perso.").foregroundColor(.secondary) }
+            if clients.liste.isEmpty && clients.erreur == nil { Text("Aucun client pour l'instant. Ils apparaissent ici dès que leur compte est créé.").foregroundColor(.secondary) }
             ForEach(vus) { c in
                 NavigationLink { FicheClientView(id: c.identifiant) } label: {
                     VStack(alignment: .leading, spacing: 3) {
@@ -112,9 +112,9 @@ struct FicheClientView: View {
                     if f.attente > 0 { LabeledContent("Photos en attente d'envoi", value: "\(f.attente)") }
                 }
                 Section("Identifiant et code") {
-                    LabeledContent("Identifiant") { Text(f.identifiant).font(.body.monospaced()).textSelection(.enabled) }
+                    LabeledContent("Identifiant") { Text(f.pseudo).font(.body.monospaced()).textSelection(.enabled) }
                     LabeledContent("Code") { Text(f.code ?? "illisible").font(.body.monospaced()).textSelection(.enabled) }
-                    Button("Envoyer au client") { partage = ElementsPartage(elements: ["Mon Photobooth Perso, by 360 FWI\nIdentifiant : \(f.identifiant)\nCode : \(f.code ?? "")"]) }
+                    Button("Envoyer au client") { partage = ElementsPartage(elements: ["Mon Photobooth Perso, by 360 FWI\nIdentifiant : \(f.pseudo)\nCode : \(f.code ?? "")"]) }
                     Button("Donner un nouveau code") { question = ("Nouveau code ? L'ancien ne marchera plus et le client devra se reconnecter.", ["nouveau_code": true]) }
                 }
                 Section("Achats") {

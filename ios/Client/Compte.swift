@@ -132,7 +132,12 @@ struct InscriptionView: View {
     @Environment(\.dismiss) var fermer
     var termine: () -> Void = {}
     @State private var dejaClient = false
-    @State private var nom = "", mail = "", telephone = "", date = Date(), identifiant = "", code = ""
+    @State private var nom = ""
+    @State private var mail = ""
+    @State private var telephone = ""
+    @State private var date = Date()
+    @State private var identifiant = ""
+    @State private var code = ""
     @State private var erreur: String?
     @State private var envoi = false
     @State private var fiche = false

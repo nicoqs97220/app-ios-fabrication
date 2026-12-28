@@ -136,6 +136,7 @@ final class EvenementsEnLigne: ObservableObject {
         }
         if !parType.isEmpty { j["cadres_base64"] = parType }
         if let u = e.urlFondPhoto, let d = try? Data(contentsOf: u) { j["fond_photo_base64"] = d.base64EncodedString() }
+        if let u = e.retouchePhoto.image, let d = try? Data(contentsOf: u) { j["fond_derriere_base64"] = d.base64EncodedString() }
         if let u = e.urlMusique, let d = try? Data(contentsOf: u) {
             j["musique_base64"] = d.base64EncodedString()
             j["musique_nom"] = u.lastPathComponent

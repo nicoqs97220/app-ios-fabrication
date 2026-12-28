@@ -53,6 +53,8 @@ struct EvenementView: View {
     @State var erreurRetrait: String?
     @State var erreur: String?
     @State var clotureOuverte = false
+    @State var diaporama = false
+    @State var nbReponses = 0
     @State var viderOuvert = false
     @State var effacement = false
     @State var cloture: Cloture.Info?
@@ -141,6 +143,13 @@ struct EvenementView: View {
                     } label: {
                         Label(r.typesSeance.contains(.photo) ? "Aperçu des photos et cadres" : "Voir le cadre", systemImage: "photo.on.rectangle")
                     }
+                }
+                Button { diaporama = true } label: { Label("Diaporama sur cet \(Appareil.nom)", systemImage: "play.rectangle") }
+                if let l = Galerie.lienDiaporama(evenement: evenement.dossier), let u = URL(string: l) {
+                    ShareLink(item: u) { Label("Diaporama sur une télé ou un ordinateur", systemImage: "tv") }
+                }
+                if acces.complet && (r.questions?.isEmpty == false || nbReponses > 0) {
+                    Button { fenetre = .reponses } label: { Label("Réponses au questionnaire (\(nbReponses))", systemImage: "list.bullet.clipboard") }
                 }
             } footer: {
                 Text(Marque.client ? "Un seul QR code pour toutes les photos de l'événement ; à montrer ou à envoyer (WhatsApp, SMS, mail…)." : "QR code client : un seul QR pour les photos, vidéos et livre d'or ; à montrer ou à envoyer (WhatsApp, SMS, mail…).")
@@ -344,6 +353,7 @@ struct EvenementView: View {
         .onAppear {
             sorties = bibliotheque.sorties(de: evenement)
             cloture = Cloture.info(evenement.dossier)
+            nbReponses = Reponses.lire(evenement.dossier).count
             EvenementsEnLigne.partage.actualiserSiAncien()
         }
         .onReceive(EvenementsEnLigne.partage.$liste) { _ in
@@ -410,8 +420,9 @@ struct EvenementView: View {
                 }
             }
         }
-        .sheet(item: $fenetre) { f in
-            NavigationStack {
+        .fullScreenCover(isPresented: $diaporama) { DiaporamaView(evenement: evenement) }
+        .sheet(item: $fenetre, onDismiss: { nbReponses = Reponses.lire(evenement.dossier).count }) { f in
+            if f == .reponses { ReponsesView(evenement: evenement) } else { NavigationStack {
                 ScrollView {
                     VStack(spacing: 16) {
                         switch f {
@@ -420,6 +431,8 @@ struct EvenementView: View {
                                 BlocQREtLien(titre: r.nom, lien: lien,
                                              message: "\(Marque.client ? "Vos photos" : "Vos photos, vidéos et livre d'or") \(Marque.signature) « \(r.nom) » : scannez le QR code ou ouvrez ce lien.")
                             }
+                        case .reponses:
+                            EmptyView()
                         case .cadre:
                             if r.typesSeance.contains(.photo) {
                                 Text("Photo : " + r.formatDesPhotos.titre).font(.subheadline.bold())
@@ -450,9 +463,10 @@ struct EvenementView: View {
                             .accessibilityLabel("Fermer")
                     }
                 }
-            }
+            } }
         }
         .fullScreenCover(isPresented: $seanceOuverte, onDismiss: {
+            nbReponses = Reponses.lire(evenement.dossier).count
             sorties = bibliotheque.sorties(de: evenement)
             bibliotheque.recharger()
             EvenementsEnLigne.partage.actualiserSiAncien()
@@ -599,6 +613,6 @@ struct PartageFichier: UIViewControllerRepresentable {
 
 /// Fenêtre ouverte depuis l'événement (QR code client ou aperçu du cadre).
 enum FenetreEvenement: String, Identifiable {
-    case qr, cadre
+    case qr, cadre, reponses
     var id: String { rawValue }
 }

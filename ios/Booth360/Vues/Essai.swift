@@ -58,9 +58,12 @@ final class Essai {
 
     func tout() async {
         do {
-            try await photos()
-            try await videos()
             contacts()
+            questionnaire()
+            try await retouches()
+            try await photos()
+            await diaporama()
+            try await videos()
         } catch { note(false, "arrêt : \(error.localizedDescription)") }
         rapport += "FIN\n"
         try? rapport.write(to: sortie.appendingPathComponent("rapport.txt"), atomically: true, encoding: .utf8)
@@ -93,6 +96,7 @@ final class Essai {
                 note(feuille.size.height >= feuille.size.width, "\(f.rawValue) : feuille à imprimer \(Int(feuille.size.width))×\(Int(feuille.size.height))")
                 try? feuille.jpegData(compressionQuality: 0.9)?.write(to: sortie.appendingPathComponent("feuille-\(f.rawValue).jpg"))
             } else { note(false, "\(f.rawValue) : feuille à imprimer") }
+            dernierEvenement = e
             if f == .bandelette3 { await compteurEtImpression(e, tmp, u) }
         }
     }
@@ -173,7 +177,7 @@ final class Essai {
         w.add(i)
         guard w.startWriting() else { throw w.error ?? ErreurMontage.message("film d'essai") }
         w.startSession(atSourceTime: .zero)
-        let ctx = CIContext(), n = Int(duree * 30)
+        let ctx = CIContext(), n = Int(duree * 60)
         for k in 0..<n {
             while !i.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 5_000_000) }
             var b: CVPixelBuffer?
@@ -182,11 +186,69 @@ final class Essai {
             let fond = CIImage(color: CIColor(red: 0.1, green: 0.4, blue: 0.6)).cropped(to: CGRect(x: 0, y: 0, width: 1080, height: 1920))
             let barre = CIImage(color: .yellow).cropped(to: CGRect(x: Double(k) / Double(n) * 960, y: 0, width: 120, height: 1920))
             ctx.render(barre.composited(over: fond), to: b)
-            a.append(b, withPresentationTime: CMTime(value: Int64(k), timescale: 30))
+            a.append(b, withPresentationTime: CMTime(value: Int64(k), timescale: 60))
         }
         i.markAsFinished()
         await w.finishWriting()
         if w.status != .completed { throw w.error ?? ErreurMontage.message("film d'essai") }
+    }
+
+    private var dernierEvenement: EvenementLocal?
+
+    private func questionnaire() {
+        let q = [Question(texte: "Ton mail ?", genre: .mail, obligatoire: true), Question(texte: "Ta note ?", genre: .note),
+                 Question(texte: "Ton plat ?", genre: .choix, choix: ["Poisson", "Poulet"]), Question(texte: "", genre: .texte)]
+        note(q.filter(\.valable).count == 3, "questionnaire : une question vide n'est pas posée")
+        note(!q[0].accepte("") && !q[0].accepte("lea@") && q[0].accepte("lea@exemple.com") && q[1].accepte(""), "questionnaire : réponses obligatoires et adresse vérifiées")
+        do {
+            var p = ReglagesPhoto()
+            p.questions = q
+            p.retouche.fond = .couleur
+            p.retouche.couleur = "#336699"
+            p.retouche.beaute = 2
+            let e = try biblio.creer(nom: "Essai questions", date: Date(), cadre: nil, extensionCadre: "png", musique: nil, dureeCapture: 9, types: [.photo], photo: p)
+            let relu = biblio.evenement(id: e.id)
+            note(relu?.reglages.questions == q && relu?.retouchePhoto.fond == .couleur && relu?.retouchePhoto.couleur == "#336699" && relu?.retouchePhoto.beaute == 2, "questions et retouches enregistrées et relues")
+            try Reponses.ajouter(ReponseInvite(fichier: "a.jpeg", lignes: [.init(question: "Ton mail ?", reponse: "lea@exemple.com"), .init(question: "Ton plat ?", reponse: "Poisson; \"grillé\"")]), e.dossier)
+            try Reponses.ajouter(ReponseInvite(fichier: "b.jpeg", lignes: [.init(question: "Ton mail ?", reponse: "=1+1")]), e.dossier)
+            let l = Reponses.lire(e.dossier), t = Reponses.csv(l)
+            note(l.count == 2 && t.components(separatedBy: "\r\n").count == 4, "questionnaire : deux réponses gardées, tableau de deux lignes")
+            note(t.contains("\"Poisson; \"\"grillé\"\"\"") && t.contains("\"'=1+1\""), "questionnaire : guillemets et formules sans danger dans le tableau")
+        } catch { note(false, "questionnaire : \(error.localizedDescription)") }
+    }
+
+    /// Vraies retouches sur une photo de personnes (image du site de 360 FWI).
+    private func retouches() async throws {
+        guard let u = URL(string: "https://360fwi972.com/media/livre-or-exemple-2.jpg"), let (d, _) = try? await URLSession.shared.data(from: u),
+              let c = MontagePhoto.lire(d, pour: CGSize(width: 1200, height: 1200)) else { return note(false, "retouches : photo d'essai non reçue") }
+        var fond = RetouchePhoto()
+        fond.donnees = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 800)).image { x in
+            UIColor.systemTeal.setFill(); x.fill(CGRect(x: 0, y: 0, width: 1200, height: 800))
+            UIColor.systemYellow.setFill(); x.cgContext.fillEllipse(in: CGRect(x: 60, y: 60, width: 260, height: 260))
+        }.jpegData(compressionQuality: 0.9)
+        for (nom, f, b) in [("couleur", RetouchePhoto.Fond.couleur, 0), ("flou", .flou, 0), ("image", .image, 0), ("beaute", .aucun, 2), ("tout", .image, 3)] {
+            var r = fond
+            r.fond = f
+            r.beaute = b
+            let t = Date(), (i, e) = Retouche.photo(c, r)
+            note(e == nil && i.width == c.width && i.height == c.height, "retouche \(nom) : \(e ?? "faite") (\(String(format: "%.1f", Date().timeIntervalSince(t))) s)")
+            try? UIImage(cgImage: i).jpegData(compressionQuality: 0.9)?.write(to: sortie.appendingPathComponent("retouche-\(nom).jpg"))
+        }
+        // Sans personne : la photo garde son décor, avec l'explication.
+        if let vide = UIGraphicsImageRenderer(size: CGSize(width: 600, height: 600)).image(actions: { x in UIColor.gray.setFill(); x.fill(CGRect(x: 0, y: 0, width: 600, height: 600)) }).cgImage {
+            var r = RetouchePhoto(); r.fond = .couleur
+            note(Retouche.photo(vide, r).1 != nil, "retouche sans personne : expliquée, photo gardée")
+        }
+    }
+
+    private func diaporama() async {
+        guard let e = dernierEvenement else { return note(false, "diaporama : pas d'événement") }
+        let d = Diaporama(e)
+        await d.relire()
+        let ici = biblio.sorties(de: e).count
+        note(d.total >= ici && ici > 0, "diaporama : \(d.total) photo(s), dont \(ici) sur l'appareil")
+        await d.suivante()
+        note(d.courante != nil, "diaporama : une photo s'affiche")
     }
 
     private func contacts() {

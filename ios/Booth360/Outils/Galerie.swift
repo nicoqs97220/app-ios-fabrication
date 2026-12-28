@@ -163,6 +163,32 @@ enum Galerie {
         return try JSONDecoder().decode(Liste.self, from: d).tailles
     }
 
+    /// Fichiers visibles dans la galerie (sans ceux qui ont été retirés).
+    static func visibles(evenement dossier: URL) async throws -> [String] {
+        guard let adresse, let url = URL(string: "\(adresse)/l/\(identifiant(evenement: dossier))?visibles=1") else {
+            throw erreur("La galerie en ligne n'est pas réglée dans cette version de l'app.")
+        }
+        let (d, r) = try await URLSession.shared.data(for: URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30))
+        guard (r as? HTTPURLResponse)?.statusCode == 200 else { throw erreur("La galerie ne répond pas.") }
+        struct Liste: Decodable { let visibles: [String] }
+        return try JSONDecoder().decode(Liste.self, from: d).visibles
+    }
+
+    /// Copie un fichier de la galerie dans un dossier de l'appareil.
+    static func telecharger(_ nom: String, evenement dossier: URL, dans dest: URL) async throws {
+        guard let adresse, !nom.contains("/"), !nom.hasPrefix("."),
+              let url = URL(string: "\(adresse)/f/\(identifiant(evenement: dossier))/\(nom)") else { throw erreur("Adresse de galerie invalide.") }
+        let (d, r) = try await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 60))
+        guard (r as? HTTPURLResponse)?.statusCode == 200 else { throw erreur("La galerie ne répond pas.") }
+        try FileManager.default.createDirectory(at: dest, withIntermediateDirectories: true)
+        try d.write(to: dest.appendingPathComponent(nom), options: .atomic)
+    }
+
+    /// Page du diaporama, à ouvrir sur une télé ou un ordinateur.
+    static func lienDiaporama(evenement dossier: URL) -> String? {
+        adresse.map { "\($0)/d/\(identifiant(evenement: dossier))" }
+    }
+
     private static let verrou = VerrouEnvoi()
 
     /// Envoie la vidéo et renvoie le lien de sa page et celui de la galerie.

@@ -12,8 +12,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.6.2"
-    CURRENT_PROJECT_VERSION: "18"
+    MARKETING_VERSION: "0.7.0"
+    CURRENT_PROJECT_VERSION: "19"
     CODE_SIGN_STYLE: Manual
     CODE_SIGN_IDENTITY: ""
     CODE_SIGNING_REQUIRED: "NO"
@@ -85,7 +85,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: fr.fwi360.monphotobooth
         MARKETING_VERSION: "1.0.0"
-        CURRENT_PROJECT_VERSION: "1"
+        CURRENT_PROJECT_VERSION: "2"
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) CLIENT"
         PRODUCT_NAME: MonPhotobooth
         TARGETED_DEVICE_FAMILY: "1,2"

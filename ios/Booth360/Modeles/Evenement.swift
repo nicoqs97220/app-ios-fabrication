@@ -388,6 +388,15 @@ struct Evenement: Codable, Equatable {
     var formatsInvites: [String]?
     /// Nombre de photos vendues avec l'événement (compteur « il reste … »). Absent = pas de compteur.
     var forfaitPhotos: Int?
+    /// Derrière les invités : « flou », « couleur » ou « image ». Absent = le vrai décor.
+    var fondDerriere: String?
+    var fondDerriereCouleur: String?
+    /// Nom du fichier dans le dossier de l'événement.
+    var fondDerriereImage: String?
+    /// Peau lissée : 1 léger, 2 moyen, 3 fort. Absent = sans.
+    var beaute: Int?
+    /// Questions posées aux invités après la photo ou la vidéo.
+    var questions: [Question]?
 
     enum CodingKeys: String, CodingKey {
         case nom, date, capture, montage, cadrage, sortie, cadre, musique, reference, types, cadres
@@ -400,6 +409,10 @@ struct Evenement: Codable, Equatable {
         case choixInvites = "choix_invites"
         case formatsInvites = "formats_invites"
         case forfaitPhotos = "forfait_photos"
+        case fondDerriere = "fond_derriere"
+        case fondDerriereCouleur = "fond_derriere_couleur"
+        case fondDerriereImage = "fond_derriere_image"
+        case beaute, questions
     }
 
     init() {}
@@ -426,6 +439,11 @@ struct Evenement: Codable, Equatable {
         choixInvites = try? c.decodeIfPresent([String].self, forKey: .choixInvites)
         formatsInvites = try? c.decodeIfPresent([String].self, forKey: .formatsInvites)
         forfaitPhotos = try? c.decodeIfPresent(Int.self, forKey: .forfaitPhotos)
+        fondDerriere = try? c.decodeIfPresent(String.self, forKey: .fondDerriere)
+        fondDerriereCouleur = try? c.decodeIfPresent(String.self, forKey: .fondDerriereCouleur)
+        fondDerriereImage = try? c.decodeIfPresent(String.self, forKey: .fondDerriereImage)
+        beaute = try? c.decodeIfPresent(Int.self, forKey: .beaute)
+        questions = try? c.decodeIfPresent([Question].self, forKey: .questions)
     }
 
     var filtreDesPhotos: FiltrePhoto { FiltrePhoto(rawValue: filtrePhoto ?? "") ?? .original }

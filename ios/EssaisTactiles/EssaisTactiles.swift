@@ -57,6 +57,11 @@ final class EssaisTactiles: XCTestCase {
         atteindre(forfait)
         app.buttons["200"].tap()
         photo("05-compteur-regle")
+        let question = app.buttons["Ajouter une question"]
+        atteindre(question); question.tap()
+        let texte = app.textFields["Ta question"].exists ? app.textFields["Ta question"] : app.textViews["Ta question"]
+        atteindre(texte); texte.tap(); texte.typeText("Ton plat ?")
+        photo("05b-question")
         app.navigationBars.buttons["Créer"].tap()
         let ok = app.alerts.buttons["OK"]
         XCTAssertTrue(ok.waitForExistence(timeout: 10)); photo("06-cree"); ok.tap()
@@ -64,16 +69,22 @@ final class EssaisTactiles: XCTestCase {
         XCTAssertTrue(ligne.waitForExistence(timeout: 10)); ligne.tap()
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Il reste 200 photos sur 200'")).firstMatch.waitForExistence(timeout: 10))
         photo("07-evenement")
-        seancePhoto()
+        seancePhoto(questionnaire: true)
         photo("08-resultat")
         envois()
         app.buttons["Terminer"].tap()
         XCTAssertTrue(app.descendants(matching: .any).containing(NSPredicate(format: "label CONTAINS 'photos sur 200'")).firstMatch.waitForExistence(timeout: 10) || true)
         sleep(2); app.swipeDown(); app.swipeDown(); app.swipeDown()
         photo("20-evenement-apres")
+        let dia = app.buttons.containing(NSPredicate(format: "label BEGINSWITH 'Diaporama sur cet'")).firstMatch
+        atteindre(dia); dia.tap()
+        sleep(3); photo("21-diaporama")
+        XCTAssertFalse(app.staticTexts["Les photos s'afficheront ici."].exists, "diaporama vide")
+        if !app.buttons["Fermer le diaporama"].exists { app.tap() }
+        app.buttons["Fermer le diaporama"].tap()
     }
 
-    private func seancePhoto() {
+    private func seancePhoto(questionnaire: Bool) {
         let tel = app.segmentedControls.buttons["Photothèque"]
         atteindre(tel); tel.tap()
         let choisir = app.buttons["Choisir une photo et la cadrer"]
@@ -82,6 +93,13 @@ final class EssaisTactiles: XCTestCase {
         let image = app.scrollViews.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo'")).firstMatch
         if image.waitForExistence(timeout: 15) { image.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
         else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.17, dy: 0.45)).tap() }
+        if questionnaire {
+            let valider = app.buttons["Valider"]
+            XCTAssertTrue(valider.waitForExistence(timeout: 90), "pas de questionnaire")
+            let r = app.textFields["Ta réponse"].exists ? app.textFields["Ta réponse"] : app.textViews["Ta réponse"]
+            r.tap(); r.typeText("Poisson"); photo("07c-questionnaire")
+            atteindre(valider); valider.tap()
+        }
         XCTAssertTrue(app.staticTexts["Envoyer au client"].waitForExistence(timeout: 90), "pas de résultat")
     }
 

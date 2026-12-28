@@ -316,6 +316,9 @@ final class Bibliotheque: ObservableObject {
         if (a.cadres ?? [:]) != (b.cadres ?? [:]) { c.append("cadres par type modifiés") }
         if a.formatDesPhotos != b.formatDesPhotos { c.append("format photo : " + b.formatDesPhotos.titre) }
         if a.decorPhoto != b.decorPhoto || a.fondPhoto != b.fondPhoto { c.append("décor des photos modifié") }
+        if a.fondDerriere != b.fondDerriere || a.fondDerriereCouleur != b.fondDerriereCouleur { c.append("fond derrière les invités : \(b.fondDerriere ?? "vrai décor")") }
+        if a.beaute != b.beaute { c.append("filtre beauté : \(RetouchePhoto.niveaux[min(3, max(0, b.beaute ?? 0))])") }
+        if a.questions != b.questions { c.append("questionnaire : \(b.questions?.count ?? 0) question(s)") }
         if a.forfaitPhotos != b.forfaitPhotos { c.append("photos vendues : \(a.forfaitPhotos ?? 0) → \(b.forfaitPhotos ?? 0)") }
         if a.choixDesInvites != b.choixDesInvites { c.append("choix des invités : " + (b.choixInvites?.joined(separator: ", ") ?? "aucun")) }
         if musiqueRemplacee { c.append("nouvelle musique") } else if (a.musique?.fichier) != (b.musique?.fichier) { c.append(b.musique == nil ? "musique retirée" : "musique ajoutée") }
@@ -449,7 +452,8 @@ final class Bibliotheque: ObservableObject {
             try? fm.removeItem(at: existant.dossier.appendingPathComponent(t.nomCadre))
         }
         if let f = existant.urlFondPhoto { try? fm.removeItem(at: f) }
-        for nom in [r.cadre, r.musique?.fichier, r.fondPhoto].compactMap({ $0 }) + Array((r.cadres ?? [:]).values) {
+        try? fm.removeItem(at: existant.dossier.appendingPathComponent(RetouchePhoto.nomImage))
+        for nom in [r.cadre, r.musique?.fichier, r.fondPhoto, r.fondDerriereImage].compactMap({ $0 }) + Array((r.cadres ?? [:]).values) {
             let dest = existant.dossier.appendingPathComponent(nom)
             try? fm.removeItem(at: dest)
             try fm.moveItem(at: temp.appendingPathComponent(nom), to: dest)
@@ -502,6 +506,13 @@ final class Bibliotheque: ObservableObject {
             reglages.fondPhoto = ReglagesPhoto.nomFond
         } else {
             reglages.fondPhoto = nil
+        }
+        // Image à mettre derrière les invités.
+        if let b64 = brut["fond_derriere_base64"] as? String, let octets = Data(base64Encoded: b64, options: .ignoreUnknownCharacters), !octets.isEmpty {
+            try octets.write(to: dossier.appendingPathComponent(RetouchePhoto.nomImage))
+            reglages.fondDerriereImage = RetouchePhoto.nomImage
+        } else {
+            reglages.fondDerriereImage = nil
         }
         if let b64 = brut["musique_base64"] as? String, !b64.isEmpty {
             guard let octets = Data(base64Encoded: b64, options: .ignoreUnknownCharacters) else {

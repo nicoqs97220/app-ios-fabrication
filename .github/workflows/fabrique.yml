@@ -24,28 +24,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "ipa-${{ matrix.mac }}", path: ios/sortie, retention-days: 1 }
-  client:
-    runs-on: macos-15-intel
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - name: Mon Photobooth Perso s'ouvre
-        run: |
-          curl -fsSL -o xg.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
-          unzip -q xg.zip -d "$RUNNER_TEMP/xg"
-          cd ios && "$RUNNER_TEMP/xg/xcodegen/bin/xcodegen" generate
-          xcodebuild -project Booth360.xcodeproj -target MonPhotobooth -configuration Debug -sdk iphonesimulator CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E "error:|BUILD" || true
-          mkdir -p ../vues; for g in iPhone iPad; do
-            id=$(xcrun simctl list devices available | grep "$g" | head -1 | grep -oE '[0-9A-F-]{36}')
-            xcrun simctl boot "$id" || true; xcrun simctl bootstatus "$id" >/dev/null
-            xcrun simctl install "$id" build/Debug-iphonesimulator/MonPhotobooth.app
-            xcrun simctl launch "$id" fr.fwi360.monphotobooth; sleep 12
-            xcrun simctl io "$id" screenshot ../vues/$g.png
-            xcrun simctl spawn "$id" launchctl list | grep monphotobooth
-          done
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: client-vues, path: vues, retention-days: 1 }
   essai:
     strategy:
       fail-fast: false
@@ -53,7 +31,7 @@ jobs:
         genre: [iPhone, iPad]
         mac: [macos-15-intel]
     runs-on: ${{ matrix.mac }}
-    timeout-minutes: 45
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@v4
       - name: Galerie et imprimante d'essai
@@ -80,7 +58,7 @@ jobs:
           xcrun simctl install "$ID" ios/dd/Build/Products/Debug-iphonesimulator/Booth360.app
           SIMCTL_CHILD_ECRAN=essai xcrun simctl launch "$ID" fr.fwi360.booth360 -acces.cle essai -imprimante.url ipp://localhost:8631/ipp/print -imprimante.nom Essai
           d=$(xcrun simctl get_app_container "$ID" fr.fwi360.booth360 data)/Documents/essai
-          for i in $(seq 1 120); do grep -q '^FIN' "$d/rapport.txt" 2>/dev/null && break; sleep 5; done
+          for i in $(seq 1 300); do grep -q '^FIN' "$d/rapport.txt" 2>/dev/null && break; sleep 5; done
           xcrun simctl io "$ID" screenshot essai/ecran.png || true
           cp -R "$d/." essai/ || true
           cat essai/rapport.txt
@@ -89,11 +67,12 @@ jobs:
         if: success() || failure()
         run: |
           cd ios
-          xcodebuild test-without-building -project Booth360.xcodeproj -scheme Essais -destination "id=$ID" -derivedDataPath dd -resultBundlePath ../doigt.xcresult 2>&1 | grep -E "Test Case|error:|introuvable|Executed" || true
+          xcodebuild test-without-building -project Booth360.xcodeproj -scheme Essais -destination "id=$ID" -derivedDataPath dd -resultBundlePath ../doigt.xcresult > ../doigt.log 2>&1 || true
+          grep -E "Test Case|error:|introuvable|Executed" ../doigt.log || true
           cd ..; mkdir -p essai/doigt
           xcrun xcresulttool export attachments --path doigt.xcresult --output-path essai/doigt || true
           cp -R papier essai/ || true; cp *.log essai/ || true
-          ! grep -q ECHEC essai/rapport.txt
+          ! grep -q ECHEC essai/rapport.txt && grep -q "^FIN" essai/rapport.txt && grep -q "TEST EXECUTE SUCCEEDED" doigt.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:

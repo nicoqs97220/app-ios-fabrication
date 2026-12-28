@@ -54,6 +54,7 @@ struct NouvelEvenementView: View {
     @State var types: Set<TypeSeance> = [Marque.typeDepart]
     @State var cadresTypes: [TypeSeance: Data] = [:]
     @State var photo = ReglagesPhoto()
+    @State var editeurCadre = false
     private var typesOrdonnes: [TypeSeance] { TypeSeance.allCases.filter { types.contains($0) } }
 
     var body: some View {
@@ -142,10 +143,12 @@ struct NouvelEvenementView: View {
                     Text("Montage : 3 s normal, 3 s ralenti ×4, la suite normal, puis tout à l'envers.")
                 }
                 }
+                SectionQuestions(questions: $photo.questions)
                 if let erreur {
                     Text(erreur).foregroundColor(.red)
                 }
             }
+            .sheet(isPresented: $editeurCadre) { EditeurDecorView(photo: $photo, cadre: cadresTypes[.photo] ?? cadre) }
             .navigationTitle(enModification ? "Modifier l'événement" : (source != nil ? "Copier l'événement" : "Nouvel événement"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -184,7 +187,7 @@ struct NouvelEvenementView: View {
             Text("Coche un ou plusieurs types. Avec plusieurs types, tu choisis lequel au lancement.")
         }
         if types.contains(.photo) {
-            SectionsPhoto(photo: $photo, cadre: cadresTypes[.photo] ?? cadre, cadrePropre: cadresTypes[.photo] != nil)
+            SectionsPhoto(photo: $photo, cadre: cadresTypes[.photo] ?? cadre, cadrePropre: cadresTypes[.photo] != nil, editeur: $editeurCadre)
         }
         ForEach(typesOrdonnes.filter { $0 != .video360 }) { t in
             Section {

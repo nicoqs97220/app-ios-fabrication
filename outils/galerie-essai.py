@@ -30,11 +30,11 @@ class H(http.server.BaseHTTPRequestHandler):
         s.rep(200, {"ok": True})
 
     def do_GET(s):
-        p = s.path.strip("/").split("/")
+        p = s.path.split("?")[0].strip("/").split("/")
         if p[0] == "l":
             t = {f: len(v[0]) for (e, f), v in F.items() if e == p[1]}
-            return s.rep(200, {"fichiers": list(t), "tailles": t})
-        if p[0] == "v" and (p[1], p[2]) in F:
+            return s.rep(200, {"fichiers": list(t), "tailles": t, "visibles": [f for f in t if (p[1], f) not in RETIRES]})
+        if p[0] in "vf" and len(p) == 3 and (p[1], p[2]) in F:
             return s.rep(200, *F[(p[1], p[2])])
         s.rep(404, {"erreur": "absent"})
 

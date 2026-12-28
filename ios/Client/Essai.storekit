@@ -17,7 +17,7 @@
    "type": "NonRenewingSubscription"
   },
   {
-   "displayPrice": "24.99",
+   "displayPrice": "29.99",
    "familyShareable": false,
    "internalID": "100001",
    "localizations": [
@@ -47,7 +47,7 @@
    "type": "NonRenewingSubscription"
   },
   {
-   "displayPrice": "199.99",
+   "displayPrice": "179.99",
    "familyShareable": false,
    "internalID": "100003",
    "localizations": [

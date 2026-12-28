@@ -39,7 +39,7 @@ struct DemoView: View {
         case "essai":
             EssaiView()
         case "form":
-            NavigationStack { Form { SectionsPhoto(photo: $photo, cadre: nil, cadrePropre: false) }.navigationTitle("Nouvel événement") }
+            NavigationStack { Form { SectionsPhoto(photo: $photo, cadre: nil, cadrePropre: false, editeur: .constant(false)) }.navigationTitle("Nouvel événement") }
         case "editeur":
             EditeurDecorView(photo: $photo)
         case "fond":

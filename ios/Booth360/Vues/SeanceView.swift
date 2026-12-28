@@ -19,6 +19,9 @@ struct SeanceView: View {
     /// Format, décor et filtre choisis par les invités (nil : pas encore choisi).
     @State var style: StylePhoto?
 
+    /// Fichier dont le questionnaire est rempli ou passé.
+    @State var repondu: URL?
+    private var questions: [Question] { (evenement.reglages.questions ?? []).filter(\.valable) }
     private var choixDemande: Bool { type == .photo && !evenement.reglages.choixDesInvites.isEmpty }
     private var styleActuel: StylePhoto { style ?? evenement.stylePhoto }
 
@@ -147,7 +150,9 @@ struct SeanceView: View {
                 Text(type == .photo ? "Préparation de la photo…" : "Montage… \(Int(p * 100)) %").font(.title3)
             }
         case .termine:
-            if let r = seance.resultat {
+            if let r = seance.resultat, !questions.isEmpty, repondu != r.video {
+                QuestionnaireView(questions: questions, fichier: r.video.lastPathComponent, dossier: evenement.dossier) { repondu = r.video }
+            } else if let r = seance.resultat {
                 ResultatView(video: r.video,
                              avertissements: r.avertissements,
                              nouvellePrise: source == .photo ? nil : { style = nil; essai += 1 },

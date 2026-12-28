@@ -32,7 +32,7 @@ struct ApercuFeuille: View {
                 let d = p.flatMap { try? Data(contentsOf: $0) }
                 return MontagePhoto.feuille(style: st, donneesCadre: c, donneesFond: f,
                                             echelle: 900 / CGFloat(max(st.format.largeur, st.format.hauteur)), sansAutocollants: sans) { n, t in
-                    (d.flatMap { MontagePhoto.lire($0, pour: t) } ?? MontagePhoto.exemple(n, t)).map { st.filtre.appliquer($0) }
+                    (d.flatMap { MontagePhoto.lire($0, pour: t) } ?? MontagePhoto.exemple(n, t, retouche: st.retouche)).map { st.filtre.appliquer($0) }
                 }
             }.value
             if !Task.isCancelled { image = i }
@@ -114,9 +114,11 @@ struct SectionsPhoto: View {
     @Binding var photo: ReglagesPhoto
     var cadre: Data?
     var cadrePropre: Bool
-    @State var editeur = false
+    /// La fenêtre du cadre est tenue par le formulaire : attachée ici, à une section, elle se refermait toute seule.
+    @Binding var editeur: Bool
+    @State var imageDerriere: PhotosPickerItem?
 
-    var style: StylePhoto { StylePhoto(format: photo.format, decor: photo.decor, filtre: photo.filtre) }
+    var style: StylePhoto { StylePhoto(format: photo.format, decor: photo.decor, filtre: photo.filtre, retouche: photo.retouche) }
 
     var body: some View {
         Section {
@@ -144,7 +146,35 @@ struct SectionsPhoto: View {
         } footer: {
             Text(photo.format.titre + (photo.format.poses > 1 ? " : \(photo.format.poses) photos à la suite, \(FormatPhoto.entrePoses) s entre chaque." : ". Glisse les formats pour voir les autres."))
         }
-        .sheet(isPresented: $editeur) { EditeurDecorView(photo: $photo, cadre: cadre) }
+        Section {
+            Picker("Derrière les invités", selection: $photo.retouche.fond) {
+                ForEach(RetouchePhoto.Fond.allCases) { Text($0.titre).tag($0) }
+            }
+            if photo.retouche.fond == .couleur {
+                ColorPicker("Couleur du fond", selection: Binding(get: { Color(UIColor(hexa: photo.retouche.couleur)) },
+                                                                 set: { photo.retouche.couleur = UIColor($0).hexa }), supportsOpacity: false)
+            }
+            if photo.retouche.fond == .image {
+                PhotosPicker(selection: $imageDerriere, matching: .images) {
+                    Label(photo.retouche.donnees == nil ? "Choisir l'image de fond" : "Changer l'image de fond", systemImage: "photo")
+                }
+                .onChange(of: imageDerriere) { item in
+                    guard let item else { return }
+                    Task {
+                        let d = (try? await item.loadTransferable(type: Data.self)).flatMap { MontagePhoto.reduire($0) }
+                        await MainActor.run { imageDerriere = nil; if let d { photo.retouche.donnees = d } }
+                    }
+                }
+                if photo.retouche.donnees == nil { Text("Sans image choisie, les photos gardent leur vrai décor.").font(.footnote).foregroundColor(.orange) }
+            }
+            Picker("Filtre beauté", selection: $photo.retouche.beaute) {
+                ForEach(0..<4, id: \.self) { Text(RetouchePhoto.niveaux[$0]).tag($0) }
+            }
+        } header: {
+            Text("Retrait du fond et filtre beauté")
+        } footer: {
+            Text("L'app découpe les invités et remplace ce qu'il y a derrière eux, sans fond vert. Le filtre beauté lisse la peau des visages sans l'éclaircir. Avec l'\(Appareil.nom), l'effet se voit en direct\(Marque.client ? "." : " ; avec le Canon, sur la photo prise.")")
+        }
         Section {
             HStack {
                 Text("Nombre de photos vendues")
@@ -206,7 +236,7 @@ struct EditeurDecorView: View {
 
     static let emojis = ["❤️", "💍", "🥂", "🎉", "🎈", "🎂", "⭐️", "✨", "🌴", "🌺", "🍍", "🌸", "🦋", "👑", "💃🏾", "🕺🏾", "🎶", "📸", "🎄", "❄️", "🎁", "👶🏾", "🎓", "🔥"]
 
-    private var style: StylePhoto { StylePhoto(format: photo.format, decor: photo.decor, filtre: photo.filtre) }
+    private var style: StylePhoto { StylePhoto(format: photo.format, decor: photo.decor, filtre: photo.filtre, retouche: photo.retouche) }
 
     var body: some View {
         NavigationStack {
@@ -543,7 +573,7 @@ struct VueDirecte: View {
                     ApercuDSLR(proportion: proportion, filtre: filtre)
                 } else {
                     ApercuCamera(session: cameraPhoto.session)
-                    if filtre != .original, let i = direct.image {
+                    if let i = direct.image {
                         Image(uiImage: i).resizable().scaledToFill()
                     }
                 }
@@ -670,9 +700,9 @@ struct ChoixInvitesView: View {
     private var grilleDecors: some View {
         var base = evenement.stylePhoto
         if style.format != base.format { base.decor = base.decor.pourAutreFormat }
-        var l: [(String, StylePhoto)] = [("Celui de l'événement", StylePhoto(format: style.format, decor: base.decor, filtre: style.filtre, cadre: base.cadre, fond: base.fond))]
+        var l: [(String, StylePhoto)] = [("Celui de l'événement", StylePhoto(format: style.format, decor: base.decor, filtre: style.filtre, cadre: base.cadre, fond: base.fond, retouche: base.retouche))]
         for m in DecorPhoto.modeles where m.decor.avecTexte(de: base.decor) != base.decor {
-            l.append((m.nom, StylePhoto(format: style.format, decor: m.decor.avecTexte(de: base.decor), filtre: style.filtre)))
+            l.append((m.nom, StylePhoto(format: style.format, decor: m.decor.avecTexte(de: base.decor), filtre: style.filtre, retouche: base.retouche)))
         }
         return ScrollView {
             LazyVGrid(columns: colonnes, spacing: 18) {
@@ -699,7 +729,7 @@ struct ChoixInvitesView: View {
             .buttonStyle(.borderedProminent)
             .padding(.bottom, 8)
         }
-        .onChange(of: style.filtre) { cameraPhoto.filtrer($0) }
-        .onAppear { cameraPhoto.filtrer(style.filtre) }
+        .onChange(of: style.filtre) { cameraPhoto.filtrer($0, style.retouche) }
+        .onAppear { cameraPhoto.filtrer(style.filtre, style.retouche) }
     }
 }

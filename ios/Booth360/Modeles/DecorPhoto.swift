@@ -338,6 +338,8 @@ struct StylePhoto: Equatable {
     var cadre: URL?
     /// Grande photo de l'événement, pour le fond « Ma photo ».
     var fond: URL?
+    /// Fond derrière les invités et peau lissée.
+    var retouche = RetouchePhoto()
 }
 
 extension EvenementLocal {
@@ -346,9 +348,18 @@ extension EvenementLocal {
         return dossier.appendingPathComponent(f)
     }
 
+    var retouchePhoto: RetouchePhoto {
+        var r = RetouchePhoto()
+        r.fond = RetouchePhoto.Fond(rawValue: reglages.fondDerriere ?? "") ?? .aucun
+        if let c = reglages.fondDerriereCouleur { r.couleur = c }
+        if let f = reglages.fondDerriereImage, !f.isEmpty { r.image = dossier.appendingPathComponent(f) }
+        r.beaute = min(3, max(0, reglages.beaute ?? 0))
+        return r
+    }
+
     var stylePhoto: StylePhoto {
         StylePhoto(format: reglages.formatDesPhotos, decor: reglages.decorPhoto ?? DecorPhoto(),
-                   filtre: reglages.filtreDesPhotos, cadre: urlCadre(pour: .photo), fond: urlFondPhoto)
+                   filtre: reglages.filtreDesPhotos, cadre: urlCadre(pour: .photo), fond: urlFondPhoto, retouche: retouchePhoto)
     }
 }
 
@@ -364,6 +375,9 @@ struct ReglagesPhoto: Equatable {
     var fond: Data?
     /// Photos vendues (0 : pas de compteur).
     var forfait = 0
+    var retouche = RetouchePhoto()
+    /// Questions posées aux invités (tous types de séance).
+    var questions: [Question] = []
 
     init() {}
 
@@ -375,6 +389,10 @@ struct ReglagesPhoto: Equatable {
         choix = r.choixDesInvites
         formats = Set(r.formatsProposes)
         forfait = r.forfaitPhotos ?? 0
+        retouche = e.retouchePhoto
+        retouche.donnees = retouche.image.flatMap { try? Data(contentsOf: $0) }
+        retouche.image = nil
+        questions = r.questions ?? []
         fond = e.urlFondPhoto.flatMap { try? Data(contentsOf: $0) }
     }
 
@@ -385,6 +403,18 @@ struct ReglagesPhoto: Equatable {
         r.filtrePhoto = filtre == .original ? nil : filtre.rawValue
         r.choixInvites = choix.isEmpty ? nil : ChoixInvite.allCases.filter { choix.contains($0) }.map(\.rawValue)
         r.formatsInvites = formats.count == FormatPhoto.allCases.count ? nil : FormatPhoto.allCases.filter { formats.contains($0) }.map(\.rawValue)
+        r.beaute = retouche.beaute > 0 ? retouche.beaute : nil
+        r.questions = questions.isEmpty ? nil : questions
+        r.fondDerriere = retouche.fond == .aucun ? nil : retouche.fond.rawValue
+        r.fondDerriereCouleur = retouche.fond == .couleur ? retouche.couleur : nil
+        let derriere = dossier.appendingPathComponent(RetouchePhoto.nomImage)
+        if let d = retouche.donnees, retouche.fond == .image {
+            try d.write(to: derriere, options: .atomic)
+            r.fondDerriereImage = RetouchePhoto.nomImage
+        } else {
+            try? FileManager.default.removeItem(at: derriere)
+            r.fondDerriereImage = nil
+        }
         let u = dossier.appendingPathComponent(Self.nomFond)
         if let fond, decor.fond == .image {
             try fond.write(to: u, options: .atomic)

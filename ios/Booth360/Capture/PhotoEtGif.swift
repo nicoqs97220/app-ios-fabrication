@@ -22,11 +22,16 @@ final class CameraPhoto: NSObject, ObservableObject {
     private let flux = AVCaptureVideoDataOutput()
     private let fileFlux = DispatchQueue(label: "fwi360.photo.direct")
     private var filtre: FiltrePhoto = .original
+    private var retouche = RetouchePhoto()
+    private let retoucheur = Retouche(direct: true)
     private var derniereImage = Date.distantPast
 
-    func filtrer(_ f: FiltrePhoto) {
-        fileFlux.async { self.filtre = f }
-        DispatchQueue.main.async { self.direct.image = nil }
+    func filtrer(_ f: FiltrePhoto, _ r: RetouchePhoto = RetouchePhoto()) {
+        fileFlux.async {
+            self.filtre = f
+            self.retouche = r
+            DispatchQueue.main.async { self.direct.image = nil }
+        }
     }
 
     func preparer(avant: Bool) async throws {
@@ -114,13 +119,15 @@ extension CameraPhoto: AVCapturePhotoCaptureDelegate {
 
 extension CameraPhoto: AVCaptureVideoDataOutputSampleBufferDelegate {
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
-        guard filtre != .original, Date().timeIntervalSince(derniereImage) > 0.035,
+        guard filtre != .original || retouche.active, Date().timeIntervalSince(derniereImage) > 0.035,
               let b = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         derniereImage = Date()
         var i = CIImage(cvPixelBuffer: b)
         let e = min(1, 900 / max(i.extent.width, i.extent.height))
         i = i.transformed(by: CGAffineTransform(scaleX: e, y: e))
-        guard let c = FiltrePhoto.contexte.createCGImage(filtre.appliquer(i), from: i.extent) else { return }
+        let cote = i.extent
+        if retouche.active { i = retoucheur.appliquer(i, retouche).0 }
+        guard let c = FiltrePhoto.contexte.createCGImage(filtre.appliquer(i), from: cote) else { return }
         DispatchQueue.main.async { self.direct.image = UIImage(cgImage: c) }
     }
 }
@@ -128,12 +135,17 @@ extension CameraPhoto: AVCaptureVideoDataOutputSampleBufferDelegate {
 /// Photo finie au format choisi : décor, photos dans leurs emplacements (recadrées au centre), texte,
 /// autocollants, puis cadre PNG par-dessus. Le même dessin sert à l'aperçu et à la photo du client.
 enum MontagePhoto {
-    static func composer(photos: [Data], style: StylePhoto, vers sortie: URL) throws {
+    /// Renvoie les remarques à montrer (fond non retiré sur une photo, par exemple).
+    @discardableResult
+    static func composer(photos: [Data], style: StylePhoto, vers sortie: URL) throws -> [String] {
         var illisible: Int?
+        var remarques: [String] = []
         let image = feuille(style: style) { i, zone in
             guard i < photos.count else { return nil }
             guard let c = lire(photos[i], pour: zone) else { illisible = i + 1; return nil }
-            return style.filtre.appliquer(c)
+            let (n, remarque) = Retouche.photo(c, style.retouche)
+            if let remarque, !remarques.contains(remarque) { remarques.append(remarque) }
+            return style.filtre.appliquer(n)
         }
         if let illisible { throw ErreurMontage.message("Photo \(illisible) illisible.") }
         guard let jpeg = image.jpegData(compressionQuality: 0.9) else {
@@ -141,6 +153,7 @@ enum MontagePhoto {
         }
         try FileManager.default.createDirectory(at: sortie.deletingLastPathComponent(), withIntermediateDirectories: true)
         try jpeg.write(to: sortie, options: .atomic)
+        return remarques
     }
 
     /// Lit une photo redressée, juste assez grande pour remplir l'emplacement (un reflex de 24 millions
@@ -344,7 +357,7 @@ enum MontagePhoto {
     }
 
     /// Invités dessinés, pour l'aperçu sans vraie photo.
-    static func exemple(_ i: Int, _ t: CGSize) -> CGImage? {
+    static func exemple(_ i: Int, _ t: CGSize, retouche: RetouchePhoto = RetouchePhoto()) -> CGImage? {
         guard t.width >= 1, t.height >= 1 else { return nil }
         let r = UIGraphicsImageRendererFormat()
         r.scale = 1
@@ -353,8 +366,12 @@ enum MontagePhoto {
         let peaux = ["#5B3A29", "#8A5A3C", "#6E4530", "#A5714E"]
         return UIGraphicsImageRenderer(size: t, format: r).image { rc in
             let c = rc.cgContext
-            UIColor(hexa: murs[i % 4]).setFill()
+            UIColor(hexa: retouche.fond == .couleur ? retouche.couleur : murs[i % 4]).setFill()
             c.fill(CGRect(origin: .zero, size: t))
+            if retouche.fond == .image, let f = retouche.imageDeFond, let g = Retouche.contexte.createCGImage(f, from: f.extent) {
+                let k = max(t.width / f.extent.width, t.height / f.extent.height), w = f.extent.width * k, h = f.extent.height * k
+                UIImage(cgImage: g).draw(in: CGRect(x: (t.width - w) / 2, y: (t.height - h) / 2, width: w, height: h))
+            }
             let u = min(t.width, t.height)
             let places: [CGFloat] = i % 2 == 0 ? [-0.2, 0.2] : [0]
             for (k, dx) in places.enumerated() {

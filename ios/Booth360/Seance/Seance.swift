@@ -145,7 +145,7 @@ final class Seance: ObservableObject {
             photos = try await photosDSLR(evenement: evenement, style: style)
         } else {
             await maj(.preparation("Ouverture de l'appareil photo…"))
-            cameraPhoto.filtrer(style.filtre)
+            cameraPhoto.filtrer(style.filtre, style.retouche)
             try await cameraPhoto.preparer(avant: avant)
             await MainActor.run { self.apercuVisible = true }
             defer { cameraPhoto.arreter() }
@@ -171,21 +171,21 @@ final class Seance: ObservableObject {
         await maj(.montage(0.5))
         let sortie = evenement.prochaineSortie(type: .photo)
         let lot = photos
-        try await Task.detached(priority: .userInitiated) {
+        let remarques = try await Task.detached(priority: .userInitiated) {
             try MontagePhoto.composer(photos: lot, style: style, vers: sortie)
         }.value
-        return ResultatMontage(video: sortie, vignette: nil, imagesAller: 1, duree: 0, avertissements: [],
+        return ResultatMontage(video: sortie, vignette: nil, imagesAller: 1, duree: 0, avertissements: remarques,
                                chrono: Date().timeIntervalSince(t0))
     }
 
     /// Montre la photo qui vient d'être prise, puis la garde en petit sous l'aperçu.
     private func montrer(_ d: Data, numero: Int, style: StylePhoto) async {
         let zone = style.format.emplacements(style.decor)[numero]
-        let filtre = style.filtre
+        let filtre = style.filtre, retouche = style.retouche
         let i = await Task.detached(priority: .userInitiated) { () -> UIImage? in
             let e = min(1, 700 / max(zone.width, zone.height))
             guard let c = MontagePhoto.lire(d, pour: CGSize(width: zone.width * e, height: zone.height * e)) else { return nil }
-            return UIImage(cgImage: filtre.appliquer(c))
+            return UIImage(cgImage: filtre.appliquer(Retouche.photo(c, retouche).0))
         }.value
         guard let i else { return }
         await MainActor.run {

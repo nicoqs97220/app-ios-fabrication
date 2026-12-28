@@ -122,7 +122,16 @@ final class Retouche {
         var m = CIImage(cvPixelBuffer: b)
         m = m.transformed(by: CGAffineTransform(scaleX: e.width / m.extent.width, y: e.height / m.extent.height))
             .transformed(by: CGAffineTransform(translationX: e.minX, y: e.minY))
-        if !direct, Self.moyenne(m) < 0.01 { throw Echec.personne }
+        if !direct {
+            if Self.moyenne(m) < 0.01 { throw Echec.personne }
+            // Sécurité : si un visage reconnu disparaît avec le décor, le détourage est faux. On garde la photo entière.
+            try? VNImageRequestHandler(ciImage: origine, options: [:]).perform([visages])
+            let zones = (visages.results ?? []).map(\.boundingBox), haut = zones.map(\.height).max() ?? 0
+            for z in zones where z.height >= haut * 0.6 {
+                let c = CGRect(x: e.minX + z.minX * e.width, y: e.minY + z.minY * e.height, width: z.width * e.width, height: z.height * e.height)
+                if Self.moyenne(m, dans: c.insetBy(dx: c.width * 0.2, dy: c.height * 0.2)) < 0.6 { throw Echec.detourage }
+            }
+        }
         let f = CIFilter.blendWithRedMask()
         f.inputImage = i
         f.backgroundImage = derriere
@@ -132,10 +141,10 @@ final class Retouche {
     }
 
     /// Part de l'image occupée par les personnes (0 à 1).
-    static func moyenne(_ m: CIImage) -> Double {
+    static func moyenne(_ m: CIImage, dans zone: CGRect? = nil) -> Double {
         let f = CIFilter.areaAverage()
         f.inputImage = m
-        f.extent = m.extent
+        f.extent = zone ?? m.extent
         guard let o = f.outputImage else { return 0 }
         var p = [UInt8](repeating: 0, count: 4)
         contexte.render(o, toBitmap: &p, rowBytes: 4, bounds: CGRect(x: 0, y: 0, width: 1, height: 1), format: .RGBA8, colorSpace: nil)

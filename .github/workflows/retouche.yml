@@ -1,0 +1,18 @@
+name: Retouche
+on: { workflow_dispatch: {}, push: { branches: [main], paths: ["ios/Booth360/Capture/Retouche.swift", "ios/EssaiMac/**", ".github/workflows/retouche.yml"] } }
+jobs:
+  mac:
+    runs-on: macos-15-intel
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Vrai détourage sur Mac
+        run: |
+          mkdir t && cd t
+          sed 's/^import UIKit/import AppKit/' ../ios/Booth360/Capture/Retouche.swift > Retouche.swift
+          swiftc -O -o essai Retouche.swift ../ios/EssaiMac/main.swift 2>&1 | grep -E "error" || true
+          for n in livre-or-exemple-2 npb-noir-invites npb-blanc-minibooth npb-jardin; do curl -fsSLO https://360fwi972.com/media/$n.jpg; done
+          ./essai livre-or-exemple-2.jpg npb-noir-invites.jpg npb-blanc-minibooth.jpg npb-jardin.jpg | tee rapport.txt; exit ${PIPESTATUS[0]}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: retouche, path: "t/*.*", retention-days: 1 }

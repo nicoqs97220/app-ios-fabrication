@@ -117,9 +117,16 @@ final class EssaisTactiles: XCTestCase {
         sleep(3); photo("12-sms-apres")
         let partage = app.buttons["AirDrop / Partager"]
         atteindre(partage); partage.tap()
-        sleep(4); photo("13-partager")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap()
-        sleep(2)
+        // La fenêtre de partage peut mettre longtemps à s'ouvrir : on l'attend, puis on la ferme vraiment.
+        let feuille = app.otherElements["ActivityListView"].firstMatch
+        XCTAssertTrue(feuille.waitForExistence(timeout: 60), "fenêtre de partage absente")
+        sleep(2); photo("13-partager")
+        for _ in 0..<6 where feuille.exists {
+            let fermer = app.buttons.matching(NSPredicate(format: "label IN {'Fermer', 'Close'}")).firstMatch
+            if fermer.exists && fermer.isHittable { fermer.tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap() }
+            sleep(2)
+        }
+        XCTAssertFalse(feuille.exists, "fenêtre de partage restée ouverte")
         let photos = app.buttons["Photos"].firstMatch
         if photos.exists && photos.isHittable {
             photos.tap()

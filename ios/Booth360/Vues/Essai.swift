@@ -60,10 +60,14 @@ final class Essai {
         do {
             contacts()
             questionnaire()
-            try await retouches()
-            try await photos()
-            await diaporama()
-            try await videos()
+            // -essai.partie photos ou videos : deux essais côte à côte, sans rien retirer.
+            let partie = UserDefaults.standard.string(forKey: "essai.partie") ?? "tout"
+            if partie != "videos" {
+                try await retouches()
+                try await photos()
+                await diaporama()
+            }
+            if partie != "photos" { try await videos() }
         } catch { note(false, "arrêt : \(error.localizedDescription)") }
         rapport += "FIN\n"
         try? rapport.write(to: sortie.appendingPathComponent("rapport.txt"), atomically: true, encoding: .utf8)
@@ -231,14 +235,22 @@ final class Essai {
             r.fond = f
             r.beaute = b
             let t = Date(), (i, e) = Retouche.photo(c, r)
-            note(e == nil && i.width == c.width && i.height == c.height, "retouche \(nom) : \(e ?? "faite") (\(String(format: "%.1f", Date().timeIntervalSince(t))) s)")
+            #if targetEnvironment(simulator)
+            // Le simulateur ne détoure pas les personnes : on y vérifie que la photo est gardée. Le vrai détourage est essayé à part, sur Mac.
+            let bon = e == nil || f != .aucun
+            #else
+            let bon = e == nil
+            #endif
+            note(bon && i.width == c.width && i.height == c.height, "retouche \(nom) : \(e ?? "faite") (\(String(format: "%.1f", Date().timeIntervalSince(t))) s)")
             try? UIImage(cgImage: i).jpegData(compressionQuality: 0.9)?.write(to: sortie.appendingPathComponent("retouche-\(nom).jpg"))
         }
+        #if !targetEnvironment(simulator)
         // Sans personne : la photo garde son décor, avec l'explication.
         if let vide = UIGraphicsImageRenderer(size: CGSize(width: 600, height: 600)).image(actions: { x in UIColor.gray.setFill(); x.fill(CGRect(x: 0, y: 0, width: 600, height: 600)) }).cgImage {
             var r = RetouchePhoto(); r.fond = .couleur
             note(Retouche.photo(vide, r).1 != nil, "retouche sans personne : expliquée, photo gardée")
         }
+        #endif
     }
 
     private func diaporama() async {

@@ -28,6 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        partie: [doigt, photos, videos]
         genre: [iPhone, iPad]
         mac: [macos-15-intel]
     runs-on: ${{ matrix.mac }}
@@ -52,19 +53,20 @@ jobs:
           xcodebuild build-for-testing -project Booth360.xcodeproj -scheme Essais -destination "id=$id" -derivedDataPath dd CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error:|warning: .*(Impression|Compteur)|BUILD|SUCCEEDED|FAILED" || true
           test -d dd/Build/Products/Debug-iphonesimulator/Booth360.app
       - name: Faux événements, montage, envoi, impression
+        if: matrix.partie != 'doigt'
         run: |
           mkdir -p essai
           xcrun simctl bootstatus "$ID" > /dev/null
           xcrun simctl install "$ID" ios/dd/Build/Products/Debug-iphonesimulator/Booth360.app
-          SIMCTL_CHILD_ECRAN=essai xcrun simctl launch "$ID" fr.fwi360.booth360 -acces.cle essai -imprimante.url ipp://localhost:8631/ipp/print -imprimante.nom Essai
+          SIMCTL_CHILD_ECRAN=essai xcrun simctl launch "$ID" fr.fwi360.booth360 -essai.partie ${{ matrix.partie }} -acces.cle essai -imprimante.url ipp://localhost:8631/ipp/print -imprimante.nom Essai
           d=$(xcrun simctl get_app_container "$ID" fr.fwi360.booth360 data)/Documents/essai
           for i in $(seq 1 300); do grep -q '^FIN' "$d/rapport.txt" 2>/dev/null && break; sleep 5; done
           xcrun simctl io "$ID" screenshot essai/ecran.png || true
           cp -R "$d/." essai/ || true
           cat essai/rapport.txt
-          xcrun simctl uninstall "$ID" fr.fwi360.booth360
+          ! grep -q ECHEC essai/rapport.txt && grep -q "^FIN" essai/rapport.txt
       - name: Parcours au doigt
-        if: success() || failure()
+        if: matrix.partie == 'doigt'
         run: |
           cd ios
           xcodebuild test-without-building -project Booth360.xcodeproj -scheme Essais -destination "id=$ID" -derivedDataPath dd -resultBundlePath ../doigt.xcresult > ../doigt.log 2>&1 || true
@@ -72,10 +74,10 @@ jobs:
           cd ..; mkdir -p essai/doigt
           xcrun xcresulttool export attachments --path doigt.xcresult --output-path essai/doigt || true
           cp -R papier essai/ || true; cp *.log essai/ || true
-          ! grep -q ECHEC essai/rapport.txt && grep -q "^FIN" essai/rapport.txt && grep -q "TEST EXECUTE SUCCEEDED" doigt.log
+          grep -q "TEST EXECUTE SUCCEEDED" doigt.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: essai-${{ matrix.genre }}-${{ matrix.mac }}
+          name: essai-${{ matrix.genre }}-${{ matrix.partie }}
           path: essai
           retention-days: 1

@@ -674,6 +674,7 @@ final class SourceImages {
             throw ErreurMontage.message("Lecture à l'envers impossible : \(lecteur.error?.localizedDescription ?? "")")
         }
         var res: [CVPixelBuffer] = []
+        var dernier = -1
         var fini = false
         while !fini {
             autoreleasepool {
@@ -682,7 +683,11 @@ final class SourceImages {
                 guard pts.isValid, let image = CMSampleBufferGetImageBuffer(tampon) else { return }
                 let idx = Int((pts.seconds * Double(fps)).rounded())
                 if idx >= fin { fini = true; return }
-                if idx >= debut { res.append(image) }
+                guard idx >= debut else { return }
+                // Le lecteur rend aussi la fin de l'image d'avant, datée de la borne : la vraie image la remplace.
+                // Sinon une image était doublée à chaque morceau, et le retour durait trop longtemps (28/12/2026).
+                if idx == dernier { res[res.count - 1] = image } else { res.append(image) }
+                dernier = idx
             }
         }
         if lecteur.status == .failed {

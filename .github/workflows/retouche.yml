@@ -1,5 +1,5 @@
 name: Retouche
-on: { workflow_dispatch: {}, push: { branches: [main], paths: ["ios/Booth360/Capture/Retouche.swift", "ios/EssaiMac/**", ".github/workflows/retouche.yml"] } }
+on: { workflow_dispatch: {} }
 jobs:
   mac:
     runs-on: macos-15-intel

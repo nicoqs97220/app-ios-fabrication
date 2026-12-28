@@ -119,6 +119,7 @@ final class Retouche {
         }
         do { try VNImageRequestHandler(ciImage: origine, options: [:]).perform([decoupe]) } catch { throw Echec.detourage }
         guard let b = decoupe.results?.first?.pixelBuffer else { throw Echec.detourage }
+        if !direct { Self.garderLesInvites(b) }
         var m = CIImage(cvPixelBuffer: b)
         m = m.transformed(by: CGAffineTransform(scaleX: e.width / m.extent.width, y: e.height / m.extent.height))
             .transformed(by: CGAffineTransform(translationX: e.minX, y: e.minY))
@@ -138,6 +139,51 @@ final class Retouche {
         f.maskImage = m
         guard let o = f.outputImage else { throw Echec.detourage }
         return o.cropped(to: e)
+    }
+
+    /// Efface les bouts de décor pris pour des invités (passant à moitié reconnu au fond) : même règle que sur Android.
+    /// On garde les ensembles nets d'au moins 15 % du plus grand, avec leur bord doux (cheveux, doigts).
+    static func garderLesInvites(_ b: CVPixelBuffer) {
+        guard CVPixelBufferGetPixelFormatType(b) == kCVPixelFormatType_OneComponent8, CVPixelBufferLockBaseAddress(b, []) == kCVReturnSuccess else { return }
+        defer { CVPixelBufferUnlockBaseAddress(b, []) }
+        guard let base = CVPixelBufferGetBaseAddress(b) else { return }
+        let p = base.assumingMemoryBound(to: UInt8.self), ligne = CVPixelBufferGetBytesPerRow(b)
+        let w = CVPixelBufferGetWidth(b), h = CVPixelBufferGetHeight(b), n = w * h
+        guard n > 0 else { return }
+        var groupe = [Int32](repeating: 0, count: n), file = [Int32](repeating: 0, count: n), dist = [Int32](repeating: -1, count: n)
+        var tailles = [0]
+        groupe.withUnsafeMutableBufferPointer { groupe in file.withUnsafeMutableBufferPointer { file in dist.withUnsafeMutableBufferPointer { dist in
+            for y in 0..<h { for x in 0..<w where groupe[y * w + x] == 0 && p[y * ligne + x] >= 200 {
+                let g = Int32(tailles.count); var a = 0, z = 1
+                file[0] = Int32(y * w + x); groupe[y * w + x] = g
+                while a < z {
+                    let k = Int(file[a]), kx = k % w, ky = k / w; a += 1
+                    for d in 0..<4 {
+                        let vx = kx + (d == 0 ? -1 : d == 1 ? 1 : 0), vy = ky + (d == 2 ? -1 : d == 3 ? 1 : 0)
+                        if vx < 0 || vx >= w || vy < 0 || vy >= h { continue }
+                        let q = vy * w + vx
+                        if groupe[q] == 0 && p[vy * ligne + vx] >= 200 { groupe[q] = g; file[z] = Int32(q); z += 1 }
+                    }
+                }
+                tailles.append(z)
+            } }
+            // Aucun ensemble net : on ne touche à rien, les contrôles suivants décident.
+            guard tailles.count > 1 else { return }
+            let mini = tailles.max()! * 15 / 100, loin = Int32(max(3, max(w, h) / 80))
+            var a = 0, z = 0
+            for k in 0..<n where groupe[k] != 0 && tailles[Int(groupe[k])] >= mini { dist[k] = 0; file[z] = Int32(k); z += 1 }
+            while a < z {
+                let k = Int(file[a]), kx = k % w, ky = k / w; a += 1
+                if dist[k] >= loin { continue }
+                for d in 0..<4 {
+                    let vx = kx + (d == 0 ? -1 : d == 1 ? 1 : 0), vy = ky + (d == 2 ? -1 : d == 3 ? 1 : 0)
+                    if vx < 0 || vx >= w || vy < 0 || vy >= h { continue }
+                    let q = vy * w + vx
+                    if dist[q] < 0 && p[vy * ligne + vx] != 0 { dist[q] = dist[k] + 1; file[z] = Int32(q); z += 1 }
+                }
+            }
+            for y in 0..<h { for x in 0..<w where dist[y * w + x] < 0 { p[y * ligne + x] = 0 } }
+        } } }
     }
 
     /// Part de l'image occupée par les personnes (0 à 1).

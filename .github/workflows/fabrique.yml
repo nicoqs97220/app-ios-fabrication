@@ -1,5 +1,5 @@
 name: Fabrication
-on: { workflow_dispatch: {}, push: { branches: [main], paths: ["ios/**", ".github/workflows/fabrique.yml"] } }
+on: { workflow_dispatch: {} }
 jobs:
   ipa:
     strategy: { fail-fast: false, matrix: { mac: [macos-15-intel, macos-26-intel] } }

@@ -15,7 +15,7 @@ for (k, a) in CommandLine.arguments.dropFirst().enumerated() {
     let c = MontagePhoto.lire(try! Data(contentsOf: URL(fileURLWithPath: a)), pour: CGSize(width: 1600, height: 1600))!
     for (nom, f, b) in [("couleur", RetouchePhoto.Fond.couleur, 0), ("flou", .flou, 0), ("tout", .couleur, 3)] {
         var r = RetouchePhoto(); r.fond = f; r.beaute = b; r.couleur = "#0F6E5C"
-        let (i, e) = Retouche.photo(c, r); note(e == nil && i.width == c.width, "photo \(k + 1), \(nom) : \(e ?? "faite")"); ecrire(i, "mac-\(k + 1)-\(nom).jpg")
+        let d = Date(), (i, e) = Retouche.photo(c, r); note(e == nil && i.width == c.width, "photo \(k + 1), \(nom) : \(e ?? "faite") en \(String(format: "%.1f", Date().timeIntervalSince(d))) s"); ecrire(i, "mac-\(k + 1)-\(nom).jpg")
     }
 }
 let g = CGContext(data: nil, width: 600, height: 600, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!

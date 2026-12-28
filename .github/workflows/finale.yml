@@ -1,0 +1,83 @@
+name: Finale
+on: { workflow_dispatch: {}, push: { branches: [main], paths: ["ios/**", ".github/workflows/finale.yml"] } }
+jobs:
+  ipa:
+    strategy: { fail-fast: false, matrix: { mac: [macos-26-intel] } }
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Projet Xcode
+        run: |
+          curl -fsSL -o xg.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          unzip -q xg.zip -d "$RUNNER_TEMP/xg"
+          cd ios && "$RUNNER_TEMP/xg/xcodegen/bin/xcodegen" generate
+      - name: Les deux applications
+        run: |
+          cd ios; mkdir -p sortie; rate=0
+          for c in Booth360 MonPhotobooth; do
+            xcodebuild -project Booth360.xcodeproj -target $c -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > j.log 2>&1 || true
+            grep -E "error:|BUILD (SUCCEEDED|FAILED)" j.log || true
+            if grep -q "BUILD SUCCEEDED" j.log; then rm -rf p; mkdir -p p/Payload; cp -R build/Release-iphoneos/$c.app p/Payload/; (cd p && zip -qry ../sortie/$c.ipa Payload); else rate=1; fi
+          done
+          ls -lh sortie; exit $rate
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "ipa-${{ matrix.mac }}", path: ios/sortie, retention-days: 1 }
+  essai:
+    strategy:
+      fail-fast: false
+      matrix:
+        partie: [photos]
+        genre: [iPhone]
+        mac: [macos-15-intel]
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v4
+      - name: Galerie et imprimante d'essai
+        run: |
+          nohup python3 outils/galerie-essai.py > galerie.log 2>&1 &
+          mkdir -p papier
+          which ippeveprinter && (nohup ippeveprinter -p 8631 -k -d "$PWD/papier" -f image/jpeg,application/pdf,image/urf -r _print,_universal -v "Imprimante essai" > imprimante.log 2>&1 &)
+          sleep 3; curl -s localhost:8787/l/x; cat imprimante.log || true
+      - name: Compilation
+        run: |
+          curl -fsSL -o xg.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          unzip -q xg.zip -d "$RUNNER_TEMP/xg"
+          cd ios && "$RUNNER_TEMP/xg/xcodegen/bin/xcodegen" generate
+          /usr/libexec/PlistBuddy -c "Set :GalerieURL http://localhost:8787" Booth360/Info.plist
+          id=$(xcrun simctl list devices available | grep "${{ matrix.genre }}" | head -1 | grep -oE '[0-9A-F-]{36}')
+          echo "ID=$id" >> "$GITHUB_ENV"
+          xcrun simctl boot "$id" &
+          xcodebuild build-for-testing -project Booth360.xcodeproj -scheme Essais -destination "id=$id" -derivedDataPath dd CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error:|warning: .*(Impression|Compteur)|BUILD|SUCCEEDED|FAILED" || true
+          test -d dd/Build/Products/Debug-iphonesimulator/Booth360.app
+      - name: Faux événements, montage, envoi, impression
+        if: matrix.partie != 'doigt'
+        run: |
+          mkdir -p essai
+          xcrun simctl bootstatus "$ID" > /dev/null
+          xcrun simctl install "$ID" ios/dd/Build/Products/Debug-iphonesimulator/Booth360.app
+          SIMCTL_CHILD_ECRAN=essai xcrun simctl launch "$ID" fr.fwi360.booth360 -essai.partie ${{ matrix.partie }} -acces.cle essai -imprimante.url ipp://localhost:8631/ipp/print -imprimante.nom Essai
+          d=$(xcrun simctl get_app_container "$ID" fr.fwi360.booth360 data)/Documents/essai
+          for i in $(seq 1 300); do grep -q '^FIN' "$d/rapport.txt" 2>/dev/null && break; sleep 5; done
+          xcrun simctl io "$ID" screenshot essai/ecran.png || true
+          cp -R "$d/." essai/ || true
+          cat essai/rapport.txt
+          ! grep -q ECHEC essai/rapport.txt && grep -q "^FIN" essai/rapport.txt
+      - name: Parcours au doigt
+        if: matrix.partie == 'doigt'
+        run: |
+          cd ios
+          xcodebuild test-without-building -project Booth360.xcodeproj -scheme Essais -destination "id=$ID" -derivedDataPath dd -resultBundlePath ../doigt.xcresult > ../doigt.log 2>&1 || true
+          grep -E "Test Case|error:|introuvable|Executed" ../doigt.log || true
+          cd ..; mkdir -p essai/doigt
+          xcrun xcresulttool export attachments --path doigt.xcresult --output-path essai/doigt || true
+          cp -R papier essai/ || true; cp *.log essai/ || true
+          grep -q "TEST EXECUTE SUCCEEDED" doigt.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: essai-${{ matrix.genre }}-${{ matrix.partie }}
+          path: essai
+          retention-days: 1

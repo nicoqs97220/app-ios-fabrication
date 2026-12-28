@@ -141,6 +141,7 @@ struct InscriptionView: View {
         Form {
             if fiche {
                 Section {
+                    LabeledContent("Référence") { Text("MPP-" + (compte.identifiant ?? "").uppercased()).font(.title3.monospaced().bold()).textSelection(.enabled) }
                     LabeledContent("Identifiant") { Text(compte.pseudo ?? "").font(.title3.monospaced().bold()).textSelection(.enabled) }
                     LabeledContent("Code") { Text(compte.code ?? "").font(.title3.monospaced().bold()).textSelection(.enabled) }
                 } header: { Text("Ton compte est prêt") } footer: { Text("Note-les ou fais une capture d'écran : ils servent à ouvrir ton photobooth sur un autre appareil. Tu les retrouves dans « Mon compte ».") }
@@ -189,6 +190,7 @@ struct CompteView: View {
     var body: some View {
         List {
             Section {
+                LabeledContent("Référence") { Text("MPP-" + (compte.identifiant ?? "").uppercased()).font(.body.monospaced().bold()).textSelection(.enabled) }
                 LabeledContent("Nom", value: compte.nom ?? "")
                 LabeledContent("Identifiant") { Text(compte.pseudo ?? "").font(.body.monospaced()).textSelection(.enabled) }
                 LabeledContent("Code") { Text(compte.code ?? "").font(.body.monospaced()).textSelection(.enabled) }

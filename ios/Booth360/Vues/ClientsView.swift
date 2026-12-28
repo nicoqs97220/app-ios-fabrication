@@ -7,15 +7,15 @@ final class ClientsPerso: ObservableObject {
     static let partage = ClientsPerso()
 
     struct Resume: Decodable, Identifiable {
-        let identifiant: String; let pseudo: String; let nom: String; let mail: String; let telephone: String; let date_fete: String
-        let etat: String; let fin: Double; let vu: Double; let attente: Int; let problemes: Int; let dernier_probleme: String; let fetes: Int
+        let reference: String; let identifiant: String; let pseudo: String; let nom: String; let mail: String; let telephone: String; let date_fete: String
+        let etat: String; let fin: Double; let vu: Double; let attente: Int; let problemes: Int; let dernier_probleme: String; let fetes: Int; let anciens: String
         var id: String { identifiant }
     }
     struct Fiche: Decodable {
         struct Achat: Decodable, Identifiable { let id: String; let titre: String; let achete: Double; let demarre: Double; let fin: Double; let prix: Double?; let monnaie: String?; let revoque: Double }
         struct Fete: Decodable, Identifiable { let ref: String; let nom: String; let date: String; let photos: Int; let forfait: Int; let fichiers: Int; let octets: Double; let galerie: String; var id: String { ref } }
         struct Probleme: Decodable { let texte: String; let le: Double }
-        let identifiant: String; let pseudo: String; let nom: String; let mail: String; let telephone: String; let date_fete: String; let etat: String; let fin: Double
+        let reference: String; let identifiant: String; let pseudo: String; let nom: String; let mail: String; let telephone: String; let date_fete: String; let etat: String; let fin: Double
         let offert_jusqua: Double; let coupe: Bool; let code: String?; let note: String; let achats: [Achat]; let fetes: [Fete]; let problemes: [Probleme]; let attente: Int; let vu: Double
     }
 
@@ -56,7 +56,7 @@ struct ClientsView: View {
     @ObservedObject var clients = ClientsPerso.partage
     @State private var recherche = ""
     private var vus: [ClientsPerso.Resume] {
-        recherche.isEmpty ? clients.liste : clients.liste.filter { [$0.nom, $0.mail, $0.telephone, $0.identifiant, $0.pseudo].joined(separator: " ").localizedCaseInsensitiveContains(recherche) }
+        recherche.isEmpty ? clients.liste : clients.liste.filter { [$0.nom, $0.mail, $0.telephone, $0.identifiant, $0.pseudo, $0.reference, $0.anciens].joined(separator: " ").localizedCaseInsensitiveContains(recherche) }
     }
     var body: some View {
         List {
@@ -66,6 +66,7 @@ struct ClientsView: View {
                 NavigationLink { FicheClientView(id: c.identifiant) } label: {
                     VStack(alignment: .leading, spacing: 3) {
                         HStack { Text(c.nom).font(.headline); Spacer(); Text(ClientsPerso.titre(c.etat).0).font(.caption.bold()).foregroundColor(ClientsPerso.titre(c.etat).1) }
+                        Text(c.reference).font(.caption.monospaced().bold())
                         Text([c.mail, c.telephone].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundColor(.secondary)
                         if c.fin > 0 { Text("Fin : \(jour(c.fin))").font(.caption).foregroundColor(.secondary) }
                         if c.problemes > 0 { Label(c.dernier_probleme, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundColor(.red) }
@@ -112,6 +113,7 @@ struct FicheClientView: View {
                     if f.attente > 0 { LabeledContent("Photos en attente d'envoi", value: "\(f.attente)") }
                 }
                 Section("Identifiant et code") {
+                    LabeledContent("Référence (fixe)") { Text(f.reference).font(.body.monospaced().bold()).textSelection(.enabled) }
                     LabeledContent("Identifiant") { Text(f.pseudo).font(.body.monospaced()).textSelection(.enabled) }
                     LabeledContent("Code") { Text(f.code ?? "illisible").font(.body.monospaced()).textSelection(.enabled) }
                     Button("Envoyer au client") { partage = ElementsPartage(elements: ["Mon Photobooth Perso, by 360 FWI\nIdentifiant : \(f.pseudo)\nCode : \(f.code ?? "")"]) }

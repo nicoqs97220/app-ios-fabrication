@@ -65,12 +65,17 @@ fun SeanceVue(nav: Navigation, e: Evenement) {
     DisposableEffect(Unit) { val f = (c as? ComponentActivity)?.window; f?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); onDispose { f?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) } }
     LaunchedEffect(permis, avant) {
         if (!permis) return@LaunchedEffect
-        try {
+        // Un appareil photo encore occupé répond souvent quelques secondes plus tard : on réessaie avant de le dire.
+        for (essai in 1..5) try {
             val f = withContext(Dispatchers.IO) { ProcessCameraProvider.getInstance(c).get() }
             val voulu = if (avant) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
-            val choix = if (f.hasCamera(voulu)) voulu else if (avant) CameraSelector.DEFAULT_BACK_CAMERA else CameraSelector.DEFAULT_FRONT_CAMERA
-            f.unbindAll(); f.bindToLifecycle(vie, choix, Preview.Builder().build().also { it.surfaceProvider = vue.surfaceProvider }, capture)
-        } catch (x: CancellationException) { throw x } catch (x: Exception) { android.util.Log.e("MPP", "ouverture", x); erreur = "L'appareil photo ne répond pas : ferme les autres applications qui l'utilisent et réessaie." }
+            val autre = if (avant) CameraSelector.DEFAULT_BACK_CAMERA else CameraSelector.DEFAULT_FRONT_CAMERA
+            f.unbindAll(); f.bindToLifecycle(vie, if (f.hasCamera(voulu)) voulu else autre, Preview.Builder().build().also { it.surfaceProvider = vue.surfaceProvider }, capture)
+            erreur = null; break
+        } catch (x: CancellationException) { throw x } catch (x: Exception) {
+            android.util.Log.e("MPP", "ouverture $essai", x)
+            if (essai == 5) erreur = "L'appareil photo ne répond pas : ferme les autres applications qui l'utilisent et réessaie." else delay(2500)
+        }
     }
     // On ne déclenche que lorsque l'image arrive vraiment à l'écran.
     var image by remember { mutableStateOf(false) }

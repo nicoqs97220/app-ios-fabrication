@@ -35,6 +35,7 @@ object Retouche {
             // Bord resserré : ni halo du vrai décor, ni coupe nette.
             val v = ((m.buffer.float - 0.35f) / 0.4f).coerceIn(0f, 1f); somme += v; p[k] = (v * 255).toInt() shl 24
         }
+        garderLesInvites(p, m.width, m.height)
         if (somme / n < 0.01) return b to "Personne n'a été reconnu sur cette photo : elle garde son vrai décor."
         val masque = Bitmap.createBitmap(p, m.width, m.height, Bitmap.Config.ARGB_8888)
         val z = RectF(0f, 0f, b.width.toFloat(), b.height.toFloat()); val lisse = Paint(Paint.FILTER_BITMAP_FLAG)
@@ -53,6 +54,28 @@ object Retouche {
         }
         c.drawBitmap(gens, 0f, 0f, null)
         return o to null
+    }
+
+    /** Enlève les morceaux de décor pris pour des personnes : seuls restent les grands ensembles et leurs bords. */
+    private fun garderLesInvites(p: IntArray, w: Int, h: Int) {
+        val n = p.size; val groupe = IntArray(n); val file = IntArray(n); val tailles = ArrayList<Int>().apply { add(0) }
+        for (d in 0 until n) {
+            if (groupe[d] != 0 || p[d] ushr 24 < 200) continue
+            val g = tailles.size; var a = 0; var z = 1; file[0] = d; groupe[d] = g
+            fun voir(k: Int) { if (groupe[k] == 0 && p[k] ushr 24 >= 200) { groupe[k] = g; file[z++] = k } }
+            while (a < z) { val k = file[a++]; val x = k % w; if (x > 0) voir(k - 1); if (x < w - 1) voir(k + 1); if (k >= w) voir(k - w); if (k < n - w) voir(k + w) }
+            tailles += z
+        }
+        val mini = tailles.max() * 15 / 100; val loin = max(3, max(w, h) / 80)
+        // Depuis les ensembles gardés, on reprend le bord doux (cheveux, doigts) sur une petite distance.
+        val dist = IntArray(n) { -1 }; var a = 0; var z = 0
+        for (k in 0 until n) if (groupe[k] != 0 && tailles[groupe[k]] >= mini) { dist[k] = 0; file[z++] = k }
+        while (a < z) {
+            val k = file[a++]; if (dist[k] >= loin) continue; val x = k % w
+            fun voir(q: Int) { if (dist[q] < 0 && p[q] != 0) { dist[q] = dist[k] + 1; file[z++] = q } }
+            if (x > 0) voir(k - 1); if (x < w - 1) voir(k + 1); if (k >= w) voir(k - w); if (k < n - w) voir(k + w)
+        }
+        for (k in 0 until n) if (dist[k] < 0) p[k] = 0
     }
 
     /** Lisse la peau des visages sans l'éclaircir ; yeux, bouche, cheveux et bijoux restent nets. */

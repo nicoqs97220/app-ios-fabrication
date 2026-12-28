@@ -8,6 +8,6 @@ adb logcat -c
 timeout 900 adb shell am instrument -w fr.fwi360.monphotobooth.test/androidx.test.runner.AndroidJUnitRunner | tee vues/essai.txt
 adb shell screencap -p /sdcard/Download/fin.png; adb pull /sdcard/Download/fin.png vues/ || true
 adb pull /sdcard/Download/vues vues/ || true
-adb logcat -d -s AndroidRuntime:E TestRunner:I CameraX:W > vues/journal.txt || true
+adb logcat -d MPP:V AndroidRuntime:E TestRunner:I "*:W" | tail -4000 > vues/journal.txt || true
 kill $G
 grep -q "^OK (2 tests)" vues/essai.txt

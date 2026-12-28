@@ -25,7 +25,9 @@ class ParcoursTest {
     private val inst = InstrumentationRegistry.getInstrumentation()
     private fun sh(c: String) = ParcelFileDescriptor.AutoCloseInputStream(inst.uiAutomation.executeShellCommand(c)).use { it.readBytes() }
     private fun vue(n: String) { Thread.sleep(700); sh("mkdir -p /sdcard/Download/vues"); sh("screencap -p /sdcard/Download/vues/$n.png") }
-    private fun attendre(t: String, ms: Long = 20000) = r.waitUntil(ms) { r.onAllNodesWithText(t, substring = true).fetchSemanticsNodes().isNotEmpty() }
+    private fun jusqua(ms: Long, f: () -> Boolean) = try { r.waitUntil(ms, f) } catch (x: Throwable) { vue("ECHEC"); throw x }
+    private fun attendre(t: String, ms: Long = 20000) = jusqua(ms) { r.onAllNodesWithText(t, substring = true).fetchSemanticsNodes().isNotEmpty() }
+    private fun declencheur() = jusqua(40000) { r.onAllNodes(hasTestTag("declencher") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
     private fun toucher(t: String) { r.onNodeWithText(t).performScrollTo().performClick() }
     private fun ecrire(champ: String, t: String) { r.onNodeWithTag(champ).performScrollTo().performTextReplacement(t) }
 
@@ -40,7 +42,7 @@ class ParcoursTest {
         toucher("Couleur"); toucher("Moyen"); vue("05-retouche")
         ecrire("Facultatif", "50"); toucher("Ajouter une question"); ecrire("Question 1", "Un mot pour Léa ?"); vue("06-question")
         toucher("Enregistrer"); attendre("Lancer le photobooth"); attendre("Il reste 50 photos sur 50"); vue("07-evenement")
-        toucher("Lancer le photobooth"); r.waitUntil(20000) { r.onAllNodesWithTag("declencher").fetchSemanticsNodes().isNotEmpty() }
+        toucher("Lancer le photobooth"); declencheur()
         Thread.sleep(4000); vue("08-photobooth"); r.onNodeWithTag("declencher").performClick()
         attendre("Avant de récupérer ton souvenir", 90000); ecrire("Ta réponse", "Joyeux anniversaire !"); vue("09-questionnaire"); toucher("Valider")
         attendre("C'est en ligne", 60000); vue("10-resultat")
@@ -51,7 +53,7 @@ class ParcoursTest {
         assertFalse("réglages pas en ligne", Stock.aEnvoyer(e)); assertEquals(1, Stock.reponses(e).length())
         r.onNodeWithText("Suivant").performClick()
         for ((t, fin) in listOf("Boomerang" to "boomerang.mp4", "GIF" to "gif.gif")) {
-            r.waitUntil(10000) { r.onAllNodesWithTag("declencher").fetchSemanticsNodes().isNotEmpty() }
+            declencheur()
             r.onNodeWithText(t).performClick(); r.onNodeWithTag("declencher").performClick()
             attendre("Passer", 120000); toucher("Passer"); attendre("C'est en ligne", 60000); vue("10-$fin")
             val x = e.fichiers.first { it.name.endsWith(fin) }; copier(x)
@@ -61,7 +63,7 @@ class ParcoursTest {
             else assertTrue("GIF immobile", android.graphics.ImageDecoder.decodeDrawable(android.graphics.ImageDecoder.createSource(x)) is android.graphics.drawable.AnimatedImageDrawable)
             r.onNodeWithText("Suivant").performClick()
         }
-        r.waitUntil(10000) { r.onAllNodesWithTag("declencher").fetchSemanticsNodes().isNotEmpty() }
+        declencheur()
         r.onNodeWithContentDescription("Fermer").performClick(); attendre("Il reste 49 photos sur 50"); vue("11-apres")
         r.onAllNodesWithTag("vignette")[2].performScrollTo().performClick(); attendre("Retirer"); toucher("Retirer"); attendre("Oui, retirer"); r.onNodeWithText("Oui, retirer").performClick()
         attendre("Lancer le photobooth"); assertTrue(Stock.evenements.single().photos.isEmpty())

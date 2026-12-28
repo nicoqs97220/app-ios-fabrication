@@ -70,8 +70,11 @@ fun SeanceVue(nav: Navigation, e: Evenement) {
             val voulu = if (avant) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
             val choix = if (f.hasCamera(voulu)) voulu else if (avant) CameraSelector.DEFAULT_BACK_CAMERA else CameraSelector.DEFAULT_FRONT_CAMERA
             f.unbindAll(); f.bindToLifecycle(vie, choix, Preview.Builder().build().also { it.surfaceProvider = vue.surfaceProvider }, capture)
-        } catch (x: CancellationException) { throw x } catch (x: Exception) { erreur = "L'appareil photo ne répond pas : ferme les autres applications qui l'utilisent et réessaie." }
+        } catch (x: CancellationException) { throw x } catch (x: Exception) { android.util.Log.e("MPP", "ouverture", x); erreur = "L'appareil photo ne répond pas : ferme les autres applications qui l'utilisent et réessaie." }
     }
+    // On ne déclenche que lorsque l'image arrive vraiment à l'écran.
+    var image by remember { mutableStateOf(false) }
+    DisposableEffect(vie) { val o = androidx.lifecycle.Observer<PreviewView.StreamState> { image = it == PreviewView.StreamState.STREAMING }; vue.previewStreamState.observe(vie, o); onDispose { vue.previewStreamState.removeObserver(o) } }
     DisposableEffect(Unit) { onDispose { try { ProcessCameraProvider.getInstance(c).get().unbindAll() } catch (x: Exception) { } } }
 
     var enregistre by remember { mutableStateOf(false) }
@@ -104,13 +107,15 @@ fun SeanceVue(nav: Navigation, e: Evenement) {
                 for (n in 1..st.format.poses) {
                     pose = n
                     for (s in (if (n == 1) 5 else 4) downTo 1) { reste = s; delay(1000) }
-                    reste = 0; prises += capture.prendre(c)
+                    reste = 0; 
+                    // Un appareil photo bloqué ne doit pas figer l'écran : au bout de 20 secondes, on le dit.
+                    prises += withTimeoutOrNull(20_000) { capture.prendre(c) } ?: error("l'appareil photo n'a pas répondu, réessaie.")
                 }
                 etape = Etape.CALCUL
                 val f = e.nouveauFichier("photo")
                 remarques = withContext(Dispatchers.Default) { Dessin.composer(prises, st, f) }; photo = f; Envois.relancer()
                 etape = if (questions.isEmpty()) Etape.FINI else Etape.QUESTIONS
-            } catch (x: CancellationException) { throw x } catch (x: Exception) { erreur = "La photo n'a pas pu être prise : ${x.message ?: "réessaie"}"; etape = Etape.PRET }
+            } catch (x: CancellationException) { throw x } catch (x: Exception) { android.util.Log.e("MPP", "prise", x); erreur = "La photo n'a pas pu être prise : ${x.message ?: "réessaie"}"; etape = Etape.PRET }
         }
     }
     fun suivante() { photo = null; remarques = emptyList(); etape = Etape.PRET }
@@ -136,7 +141,7 @@ fun SeanceVue(nav: Navigation, e: Evenement) {
                         else if (types.size > 1) Row(Modifier.background(Color(0x99000000), androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             for (t in types) FilterChip(t == type, { type = t }, { Text(Evenement.TYPES[t]!!) }, colors = FilterChipDefaults.filterChipColors(labelColor = Color.White))
                         }
-                        if (permis) Button(::lancer, Modifier.fillMaxWidth().height(72.dp).testTag("declencher")) { Text(if (type == "photo") "Prendre la photo" else "Lancer le ${Evenement.TYPES[type]}", fontSize = 24.sp) }
+                        if (permis) Button(::lancer, Modifier.fillMaxWidth().height(72.dp).testTag("declencher"), enabled = image, colors = ButtonDefaults.buttonColors(disabledContainerColor = Color(0xFF555555), disabledContentColor = Color.White)) { Text(if (!image) "J'ouvre l'appareil photo…" else if (type == "photo") "Prendre la photo" else "Lancer le ${Evenement.TYPES[type]}", fontSize = 24.sp) }
                     }
                 }
             }

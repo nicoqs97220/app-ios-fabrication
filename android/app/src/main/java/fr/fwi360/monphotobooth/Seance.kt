@@ -104,7 +104,7 @@ fun SeanceVue(nav: Navigation, e: Evenement) {
                     val f = e.nouveauFichier(type)
                     withContext(Dispatchers.Default) {
                         val l = Animation.allerRetour(Animation.habiller(rafale, st, large, avant))
-                        if (type == "gif") Animation.gif(l, 8, f) else Animation.mp4(l, 20, f)
+                        if (type == "gif") Animation.gif(l, 8, f) else { petiteImage(f).outputStream().use { l[0].compress(Bitmap.CompressFormat.JPEG, 85, it) }; Animation.mp4(l, 20, f) }
                     }
                     remarques = emptyList(); photo = f; Envois.relancer(); etape = if (questions.isEmpty()) Etape.FINI else Etape.QUESTIONS
                     return@launch

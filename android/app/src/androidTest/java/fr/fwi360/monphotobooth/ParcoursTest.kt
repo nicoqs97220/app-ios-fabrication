@@ -65,7 +65,7 @@ class ParcoursTest {
             r.onNodeWithText("Suivant").performClick()
         }
         declencheur()
-        r.onNodeWithContentDescription("Fermer").performClick(); attendre("Il reste 49 photos sur 50"); Thread.sleep(4000); vue("11-apres")
+        r.onNodeWithContentDescription("Fermer").performClick(); attendre("Il reste 49 photos sur 50"); for (x in e.fichiers) jusqua(15000) { r.onAllNodesWithContentDescription(x.name).fetchSemanticsNodes().isNotEmpty() }; vue("11-apres")
         r.onAllNodesWithTag("vignette")[2].performScrollTo().performClick(); attendre("Retirer"); toucher("Retirer"); attendre("Oui, retirer"); r.onNodeWithText("Oui, retirer").performClick()
         attendre("Lancer le photobooth"); assertTrue(Stock.evenements.single().photos.isEmpty())
     }

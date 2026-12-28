@@ -72,7 +72,7 @@ object Stock {
             }
             val r = File(e.dossier, "retirees").apply { mkdirs() }
             check(f.renameTo(File(r, f.name))) { "Photo impossible à retirer." }
-            Envois.repere(f).delete(); null
+            Envois.repere(f).delete(); petiteImage(f).delete(); null
         } catch (x: java.io.IOException) { "Pas de réseau : réessaie dans un instant." } catch (x: Exception) { x.message }
     }
 

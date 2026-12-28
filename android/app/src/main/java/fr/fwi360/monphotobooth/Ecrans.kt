@@ -297,9 +297,13 @@ fun FicheVue(nav: Navigation, e: Evenement) {
     if (suppression) Confirmer("Supprimer « ${e.nom} » ?", "Les photos et les réponses gardées sur cet appareil sont effacées. Celles déjà en ligne restent dans la galerie." + if (fichiers.any { !Envois.envoyee(it) }) " Attention : des photos ne sont pas encore en ligne." else "", "Oui, supprimer", { suppression = false }) { nav.accueil(); Stock.supprimer(e) }
 }
 
+/** Petite image gardée à côté d'une vidéo : certains téléphones ne savent pas relire une vidéo pendant qu'une autre joue. */
+fun petiteImage(f: File) = File(f.parentFile, f.nameWithoutExtension + ".vignette.jpg")
+
 /** Image fixe d'un fichier : la première image pour une vidéo. */
 fun lireVignette(f: File, cote: Int): Bitmap? = try {
-    if (f.extension == "mp4") android.media.MediaMetadataRetriever().let { r -> try { r.setDataSource(f.path); r.getFrameAtTime(0) } finally { r.release() } } else Dessin.lire(f.readBytes(), cote)
+    if (f.extension == "mp4" && petiteImage(f).exists()) Dessin.lire(petiteImage(f).readBytes(), cote)
+    else if (f.extension == "mp4") android.media.MediaMetadataRetriever().let { r -> try { r.setDataSource(f.path); r.getFrameAtTime(0) } finally { r.release() } } else Dessin.lire(f.readBytes(), cote)
 } catch (e: Exception) { null }
 
 /** Photo, GIF qui bouge ou vidéo qui tourne en boucle. */

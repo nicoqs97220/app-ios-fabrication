@@ -58,13 +58,14 @@ class ParcoursTest {
             attendre("Passer", 120000); toucher("Passer"); attendre("C'est en ligne", 60000); vue("10-$fin")
             val x = e.fichiers.first { it.name.endsWith(fin) }; copier(x)
             assertEquals(x.length().toInt(), java.net.URL(Envois.lien(e, x)).readBytes().size)
+            assertNotNull("vignette de $fin", lireVignette(x, 300))
             if (fin.endsWith("mp4")) android.media.MediaMetadataRetriever().run { setDataSource(x.path)
                 val d = extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)!!.toLong(); assertTrue("durée $d", d in 2000..2500); release() }
             else assertTrue("GIF immobile", android.graphics.ImageDecoder.decodeDrawable(android.graphics.ImageDecoder.createSource(x)) is android.graphics.drawable.AnimatedImageDrawable)
             r.onNodeWithText("Suivant").performClick()
         }
         declencheur()
-        r.onNodeWithContentDescription("Fermer").performClick(); attendre("Il reste 49 photos sur 50"); vue("11-apres")
+        r.onNodeWithContentDescription("Fermer").performClick(); attendre("Il reste 49 photos sur 50"); Thread.sleep(4000); vue("11-apres")
         r.onAllNodesWithTag("vignette")[2].performScrollTo().performClick(); attendre("Retirer"); toucher("Retirer"); attendre("Oui, retirer"); r.onNodeWithText("Oui, retirer").performClick()
         attendre("Lancer le photobooth"); assertTrue(Stock.evenements.single().photos.isEmpty())
     }

@@ -6,12 +6,12 @@ import SwiftUI
 /// Une durée achetée d'avance ne commence qu'au moment où le client la démarre : on peut acheter une semaine
 /// avant l'événement sans perdre un jour.
 enum Duree: String, CaseIterable, Identifiable {
-    case evenement, semaine, mois, sixmois, an
+    case jour, semaine, mois, sixmois, an
 
     var id: String { "fr.fwi360.monphotobooth." + rawValue }
     var titre: String {
         switch self {
-        case .evenement: return "Un événement"
+        case .jour: return "Un jour"
         case .semaine: return "Une semaine"
         case .mois: return "Un mois"
         case .sixmois: return "Six mois"
@@ -20,7 +20,7 @@ enum Duree: String, CaseIterable, Identifiable {
     }
     var detail: String {
         switch self {
-        case .evenement: return "3 jours à partir du démarrage"
+        case .jour: return "24 heures à partir du démarrage"
         case .semaine: return "7 jours à partir du démarrage"
         case .mois: return "1 mois à partir du démarrage"
         case .sixmois: return "6 mois à partir du démarrage"
@@ -30,7 +30,7 @@ enum Duree: String, CaseIterable, Identifiable {
     func fin(depuis d: Date) -> Date {
         let c = Calendar(identifier: .gregorian)
         switch self {
-        case .evenement: return c.date(byAdding: .day, value: 3, to: d)!
+        case .jour: return c.date(byAdding: .day, value: 1, to: d)!
         case .semaine: return c.date(byAdding: .day, value: 7, to: d)!
         case .mois: return c.date(byAdding: .month, value: 1, to: d)!
         case .sixmois: return c.date(byAdding: .month, value: 6, to: d)!

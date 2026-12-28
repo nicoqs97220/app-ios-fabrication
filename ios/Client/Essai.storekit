@@ -7,13 +7,13 @@
    "internalID": "100000",
    "localizations": [
     {
-     "description": "Un événement",
-     "displayName": "Un événement",
+     "description": "Un jour",
+     "displayName": "Un jour",
      "locale": "fr"
     }
    ],
-   "productID": "fr.fwi360.monphotobooth.evenement",
-   "referenceName": "Un événement",
+   "productID": "fr.fwi360.monphotobooth.jour",
+   "referenceName": "Un jour",
    "type": "NonRenewingSubscription"
   },
   {

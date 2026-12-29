@@ -8,6 +8,14 @@ adb shell settings put global hide_error_dialogs 1
 adb logcat -c
 adb logcat -v time MPP:V AndroidRuntime:E TestRunner:I CameraX:V CameraValidator:V CameraRepository:V Camera2CameraFactory:V CameraManagerGlobal:V CameraService:V CameraProviderManager:V EmulatedCamera:V "*:S" > vues/journal.txt & L=$!
 adb shell dumpsys media.camera | head -40 > vues/cameras.txt || true
+if [ "$1" = doigts ]; then
+  # Appuis au hasard dans l'application normale, sans l'outil d'essai : un plantage arrête tout et reste dans le journal.
+  adb shell pm grant fr.fwi360.monphotobooth android.permission.CAMERA
+  curl -s localhost:8787/fin/4099000000001 > /dev/null
+  adb shell am start -W -a android.intent.action.VIEW -d "monphotobooth://acces/essai1.a2a2a2a2a2a2a2a2a2a2a2a2" fr.fwi360.monphotobooth; sleep 5
+  for g in 1 2 3 4; do adb shell monkey -p fr.fwi360.monphotobooth --pct-syskeys 0 --pct-appswitch 5 -s $g --throttle 60 2500 2>&1 | tail -12 | tee -a vues/essai.txt; adb shell screencap -p /sdcard/Download/d$g.png; adb pull /sdcard/Download/d$g.png vues/ || true; done
+  kill $G $L; [ "$(grep -c "Monkey finished" vues/essai.txt)" = 4 ] && ! grep -q "FATAL EXCEPTION" vues/journal.txt; exit $?
+fi
 timeout 900 adb shell am instrument -w fr.fwi360.monphotobooth.test/androidx.test.runner.AndroidJUnitRunner | tee vues/essai.txt
 adb shell screencap -p /sdcard/Download/fin.png; adb pull /sdcard/Download/fin.png vues/ || true
 adb pull /sdcard/Download/vues vues/ || true

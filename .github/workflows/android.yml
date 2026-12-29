@@ -15,6 +15,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: apk, path: android/app/build/outputs/apk/release/*.apk, retention-days: 1 }
   essai:
+    strategy: { fail-fast: false, matrix: { n: [1, 2, 3, doigts] } }
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -36,7 +37,7 @@ jobs:
           cores: 4
           ram-size: 4096M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back emulated -camera-front emulated
-          script: bash android/essai.sh
+          script: bash android/essai.sh ${{ matrix.n }}
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: vues-android, path: vues, retention-days: 1 }
+        with: { name: "vues-android-${{ matrix.n }}", path: vues, retention-days: 1 }

@@ -15,7 +15,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: apk, path: android/app/build/outputs/apk/release/*.apk, retention-days: 1 }
   essai:
-    strategy: { fail-fast: false, matrix: { n: [1, parcours1, parcours2, parcours3, doigts] } }
+    strategy: { fail-fast: false, matrix: { n: [1, parcourslibre1, parcourslibre2, parcours1, parcours2, parcours3, doigts] } }
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

@@ -18,7 +18,8 @@ if [ "$1" = doigts ]; then
 fi
 if [ "${1#parcours}" != "$1" ]; then
   # Le parcours complet 4 fois de suite : une vignette a manqué deux fois sans cause connue.
-  for k in 1 2 3 4; do timeout 400 adb shell am instrument -w -e class fr.fwi360.monphotobooth.ParcoursTest#parcours fr.fwi360.monphotobooth.test/androidx.test.runner.AndroidJUnitRunner | tee -a vues/essai.txt; done
+  case "$1" in *libre*) fil=libre;; *) fil=principal;; esac
+  for k in 1 2 3 4; do adb shell pm clear fr.fwi360.monphotobooth; timeout 400 adb shell am instrument -w -e fil $fil -e class fr.fwi360.monphotobooth.ParcoursTest#parcours fr.fwi360.monphotobooth.test/androidx.test.runner.AndroidJUnitRunner | tee -a vues/essai.txt; done
   adb pull /sdcard/Download/vues vues/ || true; kill $G $L; [ "$(grep -c "^OK (1 test)" vues/essai.txt)" = 4 ]; exit $?
 fi
 if [ "${1#connexion}" != "$1" ]; then

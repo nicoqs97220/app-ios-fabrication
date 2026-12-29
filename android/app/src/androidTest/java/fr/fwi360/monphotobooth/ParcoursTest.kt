@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.ui.test.ExperimentalTestApi::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+
 package fr.fwi360.monphotobooth
 
 import android.Manifest
@@ -20,7 +22,9 @@ import java.io.File
 @RunWith(AndroidJUnit4::class)
 class ParcoursTest {
     @get:Rule(order = 0) val permis: GrantPermissionRule = GrantPermissionRule.grant(Manifest.permission.CAMERA)
-    @get:Rule(order = 1) val r = createAndroidComposeRule<MainActivity>()
+    @get:Rule(order = 1) val r = if (InstrumentationRegistry.getArguments().getString("fil") == "libre") createAndroidComposeRule<MainActivity>()
+        // Comme sur un vrai téléphone : après une lecture en arrière-plan, l'affichage reprend sur le fil principal.
+        else createAndroidComposeRule<MainActivity>(kotlinx.coroutines.test.StandardTestDispatcher())
 
     companion object {
         // Au moment d'un plantage : ce que fait chaque fil d'exécution, dans le journal.

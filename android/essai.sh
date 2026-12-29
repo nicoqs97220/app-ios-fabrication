@@ -16,6 +16,11 @@ if [ "$1" = doigts ]; then
   for g in 1 2 3 4; do adb shell monkey -p fr.fwi360.monphotobooth --pct-syskeys 0 --pct-appswitch 5 -s $g --throttle 60 2500 2>&1 | tail -12 | tee -a vues/essai.txt; adb shell screencap -p /sdcard/Download/d$g.png; adb pull /sdcard/Download/d$g.png vues/ || true; done
   kill $G $L; [ "$(grep -c "Events injected: 2500" vues/essai.txt)" = 4 ] && ! grep -q "FATAL EXCEPTION" vues/journal.txt; exit $?
 fi
+if [ "${1#parcours}" != "$1" ]; then
+  # Le parcours complet 4 fois de suite : une vignette a manqué deux fois sans cause connue.
+  for k in 1 2 3 4; do timeout 400 adb shell am instrument -w -e class fr.fwi360.monphotobooth.ParcoursTest#parcours fr.fwi360.monphotobooth.test/androidx.test.runner.AndroidJUnitRunner | tee -a vues/essai.txt; done
+  adb pull /sdcard/Download/vues vues/ || true; kill $G $L; [ "$(grep -c "^OK (1 test)" vues/essai.txt)" = 4 ]; exit $?
+fi
 if [ "${1#connexion}" != "$1" ]; then
   # La même étape 8 fois de suite, pour attraper un plantage rare.
   for k in 1 2 3 4 5 6 7 8; do timeout 120 adb shell am instrument -w -e class fr.fwi360.monphotobooth.ParcoursTest#connexion fr.fwi360.monphotobooth.test/androidx.test.runner.AndroidJUnitRunner | tee -a vues/essai.txt; done

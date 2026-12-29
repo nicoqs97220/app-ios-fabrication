@@ -319,7 +319,7 @@ fun FicheVue(nav: Navigation, e: Evenement) {
         LigneLegende("Modifier l'événement", Icons.Filled.Edit, "Nom, date, cadre, format des photos, temps avant la prise.") { nav.aller(Ecran.Formulaire(e.ref)) }
         if (Envois.attente > 0) Note("${Envois.attente} photo(s) en cours d'envoi. ${Envois.erreur ?: ""}")
         Titre("${fichiers.size} souvenir${if (fichiers.size > 1) "s" else ""}")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { for (f in fichiers.take(200)) Vignette(f, 104) { nav.aller(Ecran.Photo(e.ref, f.name)) } }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { for (f in fichiers.take(200)) key(f.name) { Vignette(f, 104) { nav.aller(Ecran.Photo(e.ref, f.name)) } } }
         if (fichiers.isEmpty()) Apercu(e.style, 300)
         TextButton({ suppression = true }) { Text("Supprimer l'événement de cet appareil", color = MaterialTheme.colorScheme.error) }
     }

@@ -75,7 +75,11 @@ struct EvenementView: View {
         return "Événement clôturé. Les effacer libère de la place sur l'\(Appareil.nom) : l'app vérifie d'abord que chaque vidéo est bien en ligne."
     }
 
-    private var source: SourcePrise { SourcePrise(rawValue: sourceBrute) ?? .gopro }
+    /// L'app client n'a ni GoPro ni Canon : sans choix enregistré, c'est la caméra de l'appareil.
+    private var source: SourcePrise {
+        let s = SourcePrise(rawValue: sourceBrute) ?? .gopro
+        return Marque.sources.contains(s) ? s : .iphone
+    }
     /// Type de la prochaine séance : celui choisi parmi les types cochés de l'événement.
     private var type: TypeSeance {
         let ts = r.typesSeance
@@ -171,7 +175,7 @@ struct EvenementView: View {
                         .foregroundColor(.green)
                     let attente = envois.videosNonEnvoyees(dans: evenement.dossier).count
                     if attente > 0 {
-                        Label("\(attente) vidéo\(attente > 1 ? "s" : "") en attente d'envoi" + (envois.reseau ? " (envoi en cours)" : " (pas de réseau)"),
+                        Label("\(attente) fichier\(attente > 1 ? "s" : "") en attente d'envoi" + (envois.reseau ? " (envoi en cours)" : " (pas de réseau)"),
                               systemImage: "arrow.up.circle")
                             .foregroundColor(.orange)
                     }
@@ -182,12 +186,14 @@ struct EvenementView: View {
                     let attente = envois.videosNonEnvoyees(dans: evenement.dossier).count
                     let clients = EnvoisClients.restants(evenement.dossier).count
                     if attente > 0 {
-                        Label("\(attente) vidéo\(attente > 1 ? "s" : "") en attente d'envoi" + (envois.reseau ? " (envoi en cours)" : " (pas de réseau)"),
+                        Label("\(attente) fichier\(attente > 1 ? "s" : "") en attente d'envoi" + (envois.reseau ? " (envoi en cours)" : " (pas de réseau)"),
                               systemImage: "arrow.up.circle")
                             .foregroundColor(.orange)
                     } else if !sorties.isEmpty {
-                        Label("Toutes les vidéos sont en ligne", systemImage: "checkmark.circle")
+                        Label("Tout est en ligne", systemImage: "checkmark.circle")
                             .foregroundColor(.green)
+                    } else {
+                        Text("Rien à envoyer pour l'instant.").foregroundColor(.secondary)
                     }
                     if clients > 0 {
                         Label("\(clients) envoi\(clients > 1 ? "s" : "") client à confirmer", systemImage: "person.crop.circle.badge.clock")
@@ -203,7 +209,7 @@ struct EvenementView: View {
                 Button {
                     formulaire = FormulaireOuvert(mode: .modifier(evenement))
                 } label: {
-                    LigneLegende("Modifier (cadre, musique, nom…)", "pencil", Marque.client ? "Nom, date, cadre, format des photos, temps avant la prise." : "Nom, date, cadre, musique, format des photos, temps avant la prise.")
+                    LigneLegende(Marque.client ? "Modifier (cadre, nom…)" : "Modifier (cadre, musique, nom…)", "pencil", Marque.client ? "Nom, date, cadre, format des photos, temps avant la prise." : "Nom, date, cadre, musique, format des photos, temps avant la prise.")
                 }
                 .disabled(cloture != nil)
                 Button {
@@ -235,7 +241,7 @@ struct EvenementView: View {
             }
 
             Section("Caméra") {
-                Picker("Caméra", selection: Binding(get: { source == .dslr ? sourceEffective.rawValue : sourceBrute },
+                Picker("Caméra", selection: Binding(get: { source == .dslr ? sourceEffective.rawValue : source.rawValue },
                                                     set: { sourceBrute = $0 })) {
                     ForEach(Marque.sources.filter { $0 != .dslr || type == .photo }) { s in
                         Text(s.titre).tag(s.rawValue)

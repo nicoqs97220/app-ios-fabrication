@@ -2,7 +2,7 @@
 # Lancé dans l'émulateur par GitHub : galerie d'essai, parcours, puis récupération des vues.
 python3 outils/galerie-essai.py > galerie.log 2>&1 & G=$!
 # Au doigt : la version brouillée, celle des clients. Les essais Compose ont besoin de la version claire.
-if [ "$1" = photographe ] || [ "${1#reel}" != "$1" ] || [ "$1" = doigts ]; then adb install -r android/app/build/outputs/apk/essai/app-essai.apk
+if [ "$1" = photographe ] || [ "${1#reel}" != "$1" ] || [ "$1" = doigts ] || [ "${1#demarrage}" != "$1" ]; then adb install -r android/app/build/outputs/apk/essai/app-essai.apk
 else adb install -r android/app/build/outputs/apk/debug/app-debug.apk; adb install -r android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk; fi
 mkdir -p vues
 adb shell settings put global hide_error_dialogs 1
@@ -16,6 +16,10 @@ if [ "$1" = doigts ]; then
   adb shell am start -W -a android.intent.action.VIEW -d "monphotobooth://acces/essai1.a2a2a2a2a2a2a2a2a2a2a2a2" fr.fwi360.monphotobooth; sleep 5
   for g in 1 2 3 4; do adb shell monkey -p fr.fwi360.monphotobooth --pct-syskeys 0 --pct-appswitch 5 -s $g --throttle 60 2500 2>&1 | tail -12 | tee -a vues/essai.txt; adb shell screencap -p /sdcard/Download/d$g.png; adb pull /sdcard/Download/d$g.png vues/ || true; done
   kill $G $L; [ "$(grep -c "Events injected: 2500" vues/essai.txt)" = 4 ] && ! grep -q "FATAL EXCEPTION" vues/journal.txt; exit $?
+fi
+if [ "${1#demarrage}" != "$1" ]; then
+  timeout 1500 python3 outils/essai-android-demarrage.py 2>&1 | tee vues/essai.txt
+  kill $G $L; grep -q "^FIN" vues/essai.txt; exit $?
 fi
 if [ "$1" = photographe ]; then
   # Mode photographe : l'application normale, un faux appareil photo au bout du câble.

@@ -10,7 +10,7 @@ final class Compte: ObservableObject {
         let ok: Bool?; let erreur: String?; let identifiant: String?; let pseudo: String?; let nom: String?; let code: String?; let cle: String?
         let etat: String?; let fin: Double?; let coupe: Bool?; let refuses: [String]?; let reglages: Marque.Reglages?
         struct Tel: Decodable, Equatable { let modele: String; let vu: Double }
-        let verrou: Bool?; let max_appareils: Int?; let appareils: [Tel]?; let qr: String?; let avertissement: Bool?; let lien: String?
+        let verrou: Bool?; let max_appareils: Int?; let appareils: [Tel]?; let qr: String?; let avertissement: Bool?; let lien: String?; let coffre: String?
     }
     /// 3e appareil : le serveur prévient avant de bloquer tout le compte.
     struct Avertissement: LocalizedError { let texte: String; var errorDescription: String? { texte } }
@@ -66,7 +66,9 @@ final class Compte: ObservableObject {
         let (donnees, rep) = try await URLSession.shared.data(for: r)
         let j = try JSONDecoder().decode(Reponse.self, from: donnees)
         guard j.ok == true else {
-            if (rep as? HTTPURLResponse)?.statusCode == 401, quoi == "etat" { deconnecte = true }
+            let s = (rep as? HTTPURLResponse)?.statusCode ?? 0
+            if s == 401, quoi == "etat" || quoi == "coffre" { deconnecte = true }
+            if quoi == "coffre", s == 401 || s == 403 { throw Ferme(texte: j.erreur ?? "Accès arrêté : contacte 360 FWI", reconnecter: s == 401) }
             if j.avertissement == true { throw Avertissement(texte: j.erreur ?? "") }
             throw ErreurMontage.message(j.erreur ?? "Réponse inattendue du serveur.")
         }
@@ -82,12 +84,23 @@ final class Compte: ObservableObject {
         d.set(coupe, forKey: "client.coupe"); d.set(fin?.timeIntervalSince1970 ?? 0, forKey: "client.fin")
         if let r = j.reglages, let x = try? JSONEncoder().encode(r) { d.set(x, forKey: "client.reglages"); message = r.message }
         if let nouveau { code = nouveau; d.set(nouveau, forKey: "client.code") }
-        if let c = j.cle { Galerie.garderJeton(c); EnvoisEnAttente.partage.relancer(); EvenementsEnLigne.partage.relancer() }
+        if let c = j.cle { Galerie.garderJeton(c) }
+        if j.cle != nil { EnvoisEnAttente.partage.relancer(); EvenementsEnLigne.partage.relancer() }
+    }
+
+    private func jour(_ d: Date) -> String { let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"; return f.string(from: d) }
+
+    /// Le serveur refuse d'ouvrir l'application : compte coupé, ou téléphone retiré (il faut se reconnecter).
+    struct Ferme: Error { let texte: String; let reconnecter: Bool }
+    static var version: String { "ios-" + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") }
+    /// Le serveur vérifie que le compte est en règle (payé, dans la limite des appareils) avant d'ouvrir l'application.
+    func verifierAcces() async throws {
+        _ = try await appeler("coffre", ["cle": Galerie.jeton ?? "", "version": Self.version])
     }
 
     func inscrire(nom: String, mail: String, telephone: String, date: Date) async -> String? {
         do {
-            let j = try await appeler("inscription", ["nom": nom, "mail": mail, "telephone": telephone, "date_fete": Evenement.formatDate.string(from: date)])
+            let j = try await appeler("inscription", ["nom": nom, "mail": mail, "telephone": telephone, "date_fete": jour(date)])
             garder(j, code: j.code); await synchroniser(); return nil
         } catch { return error.localizedDescription }
     }

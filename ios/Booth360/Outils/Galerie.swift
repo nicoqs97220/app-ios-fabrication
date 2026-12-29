@@ -12,8 +12,8 @@ enum Galerie {
         let galerie: String
     }
 
-    static var adresse: String? { valeur("GalerieURL") }
-    private static let cleJeton = "acces.cle"
+    static var adresse: String? { valeur("GalerieURL") } // clair
+    private static let cleJeton = "acces.cle" // clair
     /// Clé de CE téléphone, donnée par le serveur (nil : pas encore reçue, ou coupée depuis le PC).
     static var jeton: String? { UserDefaults.standard.string(forKey: cleJeton) }
     static func garderJeton(_ cle: String) { UserDefaults.standard.set(cle, forKey: cleJeton) }
@@ -26,7 +26,7 @@ enum Galerie {
 
     private static func valeur(_ cle: String) -> String? {
         guard let v = Bundle.main.object(forInfoDictionaryKey: cle) as? String,
-              !v.trimmingCharacters(in: .whitespaces).isEmpty, !v.hasPrefix("$(") else { return nil }
+              !v.trimmingCharacters(in: .whitespaces).isEmpty, !v.hasPrefix("$(") else { return nil } // clair
         return v
     }
 

@@ -3,7 +3,7 @@ import UIKit
 
 /// « iPad » ou « iPhone », selon l'appareil qui fait tourner l'app.
 enum Appareil {
-    static let nom = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
+    static let nom = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone" // clair
 }
 
 /// Aperçu en direct du Canon, recadré comme la photo finale et en miroir (les invités se voient).

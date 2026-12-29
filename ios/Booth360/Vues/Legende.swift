@@ -81,7 +81,7 @@ struct FondLogo: ViewModifier {
         content.scrollContentBackground(.hidden).background {
             ZStack(alignment: .bottomTrailing) {
                 Color(.systemGroupedBackground)
-                Image("Logo360FWI").renderingMode(.template).resizable().scaledToFit().foregroundColor(.primary).opacity(0.05)
+                Image("Logo360FWI").renderingMode(.template).resizable().scaledToFit().foregroundColor(.primary).opacity(0.05) // clair
                     .frame(width: 420).rotationEffect(.degrees(-14)).offset(x: 110, y: 60)
             }
             .ignoresSafeArea()

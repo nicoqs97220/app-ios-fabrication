@@ -3,6 +3,12 @@ import UIKit
 
 @main
 struct ClientApp: App {
+    @ObservedObject var porte = Porte.partage
+    var body: some Scene { WindowGroup { if porte.etat == .ouverte { Interieur() } else { PorteView() } } }
+}
+
+/// Toute l'application : n'existe qu'une fois la porte ouverte.
+struct Interieur: View {
     @StateObject var bibliotheque = Bibliotheque()
     @StateObject var ble = GoProBLE()
     @StateObject var wifi = GoProWiFi()
@@ -16,8 +22,7 @@ struct ClientApp: App {
         Marque.ecranAcces = { AnyView(NavigationStack { PassesView() }) }
     }
 
-    var body: some Scene {
-        WindowGroup {
+    var body: some View {
             depart
                 .environmentObject(bibliotheque)
                 .environmentObject(ble)
@@ -29,7 +34,6 @@ struct ClientApp: App {
                     Passes.partage.demarrer()
                     EnvoisEnAttente.partage.demarrer(racines: [bibliotheque.racine, bibliotheque.documents])
                 }
-        }
         .onChange(of: phase) { p in
             guard p == .active else { return }
             UIApplication.shared.isIdleTimerDisabled = true
@@ -41,7 +45,7 @@ struct ClientApp: App {
     }
 }
 
-extension ClientApp {
+extension Interieur {
     /// Essais automatiques seulement (jamais dans l'app installée) : ouvre directement un écran.
     @ViewBuilder var depart: some View {
         #if DEBUG

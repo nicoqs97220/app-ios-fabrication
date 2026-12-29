@@ -138,7 +138,7 @@ fun SeanceVue(nav: Navigation, e: Evenement, demo: Boolean = false) {
             Etape.PRET, Etape.ANNONCE, Etape.POSE, Etape.CALCUL -> {
                 if (permis) AndroidView({ vue }, Modifier.fillMaxSize())
                 if (etape == Etape.ANNONCE) Column(Modifier.align(Alignment.Center).padding(20.dp).background(Color(0x88000000), androidx.compose.foundation.shape.RoundedCornerShape(28.dp)).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text("Préparez-vous !", color = Color.White, fontSize = 44.sp, lineHeight = 50.sp, fontWeight = FontWeight.Black, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Text("Préparez-vous !", color = Color.White, fontSize = 36.sp, lineHeight = 42.sp, fontWeight = FontWeight.Black, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     Text("Si vous n'êtes pas sur la photo, écartez-vous.", color = Color.White, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
                 if (etape == Etape.POSE) Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {

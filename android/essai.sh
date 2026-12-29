@@ -12,4 +12,4 @@ timeout 900 adb shell am instrument -w fr.fwi360.monphotobooth.test/androidx.tes
 adb shell screencap -p /sdcard/Download/fin.png; adb pull /sdcard/Download/fin.png vues/ || true
 adb pull /sdcard/Download/vues vues/ || true
 kill $G $L
-grep -q "^OK (2 tests)" vues/essai.txt
+grep -q "^OK (3 tests)" vues/essai.txt

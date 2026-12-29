@@ -46,7 +46,7 @@ class ParcoursTest {
         // Sans durée en cours : la démo, qui ne garde rien.
         for ((t, n) in listOf("Photo" to "07b-demo-photo", "Boomerang" to "07c-demo-boomerang")) {
             if (t == "Photo") toucher("Essayer en démo, gratuitement") else toucher("Refaire une démo")
-            declencheur(); r.onNodeWithText(t).performClick(); r.onNodeWithTag("declencher").performClick(); attendre("Préparez-vous !", 5000); if (t == "Photo") vue("07a-preparez-vous")
+            declencheur(); r.onNodeWithText(t).performClick(); r.onNodeWithTag("declencher").performClick(); attendre("Préparez-vous", 5000); if (t == "Photo") vue("07a-preparez-vous")
             attendre("C'était une démo", 120000); attendre("reste en ligne 24 heures", 30000); vue(n); assertTrue(Stock.evenements.single().fichiers.isEmpty())
             val d = java.net.URL("${BuildConfig.SERVEUR}/v/demo/1.jpg").readBytes(); File(inst.targetContext.cacheDir, "$n.jpg").also { it.writeBytes(d); copier(it) }
             BitmapFactory.decodeByteArray(d, 0, d.size).let { assertTrue("démo trop grande : ${it.width}×${it.height}", maxOf(it.width, it.height) <= 660) }

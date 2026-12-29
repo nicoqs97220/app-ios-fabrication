@@ -164,7 +164,7 @@ fun ContactVue(nav: Navigation) {
 fun TeleVue(nav: Navigation, e: Evenement) {
     val c = LocalContext.current; val lien = "${BuildConfig.SERVEUR}/d/${e.ref}"
     Page("Diaporama sur une télé", nav) {
-        Text("Les photos de la soirée défilent en grand sur une télé ou un ordinateur. Rien n'est envoyé à part un lien.", style = MaterialTheme.typography.titleMedium)
+        Text("Les photos de l'événement défilent en grand sur une télé ou un ordinateur. Rien n'est envoyé à part un lien.", style = MaterialTheme.typography.titleMedium)
         listOf("Envoie-toi le lien, ou recopie-le dans l'ordinateur.", "Ouvre-le sur l'ordinateur branché à la télé, ou dans le navigateur de la télé.", "Touche « Plein écran ». Les photos changent toutes les 6 secondes et les nouvelles arrivent toutes seules.").forEachIndexed { i, t ->
             Row { Box(Modifier.size(28.dp).background(MaterialTheme.colorScheme.primary, CircleShape), Alignment.Center) { Text("${i + 1}", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold) }; Spacer(Modifier.width(12.dp)); Text(t) }
         }

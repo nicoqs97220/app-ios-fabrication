@@ -311,7 +311,7 @@ fun FicheVue(nav: Navigation, e: Evenement) {
         TempsRestant()
         if (!Compte.ouvert) { Note("Les photos demandent une durée en cours."); LigneLegende("Essayer en démo, gratuitement", Icons.Filled.AutoAwesome, "Tout marche pour de vrai, mais la photo est petite et couverte de logos. Elle n'est pas gardée.") { nav.aller(if (Compte.demoPossible) Ecran.Seance(e.ref, true) else Ecran.Acces) } }
         Titre("Galerie de l'événement")
-        LigneLegende("Voir toutes les photos", Icons.Filled.PhotoLibrary, "Ouvre la page Internet avec tout ce qui a été pris pendant la soirée.") { ouvrirPage(c, e.lienGalerie) }
+        LigneLegende("Voir toutes les photos", Icons.Filled.PhotoLibrary, "Ouvre la page Internet avec tout ce qui a été pris pendant l'événement.") { ouvrirPage(c, e.lienGalerie) }
         LigneLegende("QR code de la galerie", Icons.Filled.QrCode2, "À montrer ou à imprimer : les invités le scannent et retrouvent toutes les photos.") { code = true }
         LigneLegende("Envoyer le lien aux invités", Icons.Filled.Share, "Par WhatsApp, SMS ou mail.") { partagerTexte(c, "Toutes les photos : ${e.lienGalerie}") }
         LigneLegende("Diaporama sur une télé ou un ordinateur", Icons.Filled.Tv, "Donne un lien à ouvrir sur le grand écran : les photos y défilent toutes seules.") { nav.aller(Ecran.Tele(e.ref)) }

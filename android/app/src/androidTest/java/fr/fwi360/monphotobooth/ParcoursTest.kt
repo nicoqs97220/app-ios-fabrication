@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.ui.test.ExperimentalTestApi::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-
 package fr.fwi360.monphotobooth
 
 import android.Manifest
@@ -22,9 +20,7 @@ import java.io.File
 @RunWith(AndroidJUnit4::class)
 class ParcoursTest {
     @get:Rule(order = 0) val permis: GrantPermissionRule = GrantPermissionRule.grant(Manifest.permission.CAMERA)
-    @get:Rule(order = 1) val r = if (InstrumentationRegistry.getArguments().getString("fil") == "libre") createAndroidComposeRule<MainActivity>()
-        // Comme sur un vrai téléphone : après une lecture en arrière-plan, l'affichage reprend sur le fil principal.
-        else createAndroidComposeRule<MainActivity>(kotlinx.coroutines.test.StandardTestDispatcher())
+    @get:Rule(order = 1) val r = createAndroidComposeRule<MainActivity>()   // travaille hors du fil principal : une image peut manquer ici sans manquer sur un téléphone (voir outils/essai-android-reel.py)
 
     companion object {
         // Au moment d'un plantage : ce que fait chaque fil d'exécution, dans le journal.
@@ -87,7 +83,7 @@ class ParcoursTest {
             r.onNodeWithText("Suivant").performClick()
         }
         declencheur()
-        r.onNodeWithContentDescription("Fermer").performClick(); attendre("Il reste 49 photos sur 50"); for (x in e.fichiers) try { jusqua(15000) { r.onAllNodesWithContentDescription(x.name).fetchSemanticsNodes().isNotEmpty() } } catch (y: Throwable) { throw AssertionError("vignette absente : ${x.name} ; fichiers ${e.fichiers.map { it.name }} ; à l'écran ${r.onAllNodesWithTag("vignette").fetchSemanticsNodes().size} ; relue ${lireVignette(x, 300)?.width} ; ${r.onAllNodesWithTag("vignette").fetchSemanticsNodes().map { it.config.toString() + it.boundsInRoot }}", y) }; vue("11-apres")
+        r.onNodeWithContentDescription("Fermer").performClick(); attendre("Il reste 49 photos sur 50"); jusqua(15000) { r.onAllNodesWithTag("vignette").fetchSemanticsNodes().size == 3 }; for (x in e.fichiers) assertNotNull("vignette ${x.name}", lireVignette(x, 300))   // leur affichage : essai-android-reel.py
         r.onAllNodesWithTag("vignette")[2].performScrollTo().performClick(); attendre("Retirer"); toucher("Retirer"); attendre("Oui, retirer"); r.onNodeWithText("Oui, retirer").performClick()
         attendre("Lancer le photobooth"); assertTrue(Stock.evenements.single().photos.isEmpty())
     }

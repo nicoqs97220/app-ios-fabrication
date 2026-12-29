@@ -79,6 +79,7 @@ def parcours(k):
     toucher("Préparer mon premier événement"); attendre("Ton nom"); ecrire("Ton nom", "Lea Essai"); ecrire("Adresse mail", "essai@example.com")
     toucher("Créer mon compte"); attendre("Ton compte est prêt"); vue(f"reel{k}-1-compte"); dire("compte créé")
     toucher("Continuer"); attendre("Nouvel événement"); ecrire("Nom de l'événement", "Anniversaire")
+    toucher("Boomerang"); toucher("GIF"); vue(f"reel{k}-1b-formulaire")
     toucher("Enregistrer"); attendre("Lancer le photobooth"); dire("événement enregistré")
     toucher("Essayer en démo, gratuitement"); direct("Prendre la photo", 40)
     attendre("C'était une démo", 120); attendre("reste en ligne 24 heures", 40); vue(f"reel{k}-2-demo"); dire("démo photo, mise en ligne")

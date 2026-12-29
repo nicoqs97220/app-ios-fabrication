@@ -16,13 +16,20 @@ final class Reception: ObservableObject {
         return s
     }
 
-    func traiter(_ d: Data, _ evenement: EvenementLocal, avecCadre: Bool) async {
+    /// Certains appareils complètent le fichier avec des octets vides après la fin de la photo.
+    nonisolated static func sansRemplissage(_ d: Data) -> Data {
+        guard d.last == 0, let i = d.lastIndex(where: { $0 != 0 }) else { return d }
+        return Data(d[d.startIndex...i])
+    }
+
+    func traiter(_ recue: Data, _ evenement: EvenementLocal, avecCadre: Bool) async {
         guard Marque.ouvert() else { message = "Ta durée est terminée : les nouvelles photos ne sont plus mises dans la galerie."; return }
         let maximum = Marque.reglages.photos_max
         if maximum > 0 && CompteurPhotos.utilisees(evenement.dossier) >= maximum { message = "Cet événement a atteint son maximum de \(maximum) photos."; return }
         let sortie = evenement.prochaineSortie(type: .photo), style = Self.cadreSeul(evenement)
         do {
             let petite = try await Task.detached(priority: .userInitiated) { () -> UIImage? in
+                let d = Self.sansRemplissage(recue)
                 if avecCadre {
                     try MontagePhoto.composer(photos: [d], style: style, vers: sortie)
                 } else {

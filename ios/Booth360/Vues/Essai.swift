@@ -106,6 +106,11 @@ final class Essai {
                 copier(u, "photographe-\(marque)")
                 await verifierEnvoi(u, "photographe \(marque)")
             } else { note(false, "\(marque) : photo illisible") }
+            if n != 3 { note(true, "message affiché : " + (await reception.message ?? "aucun")) }
+            if marque == "canon" {
+                let brut = try await URLSession.shared.data(from: base.appendingPathComponent("jpeg")).0, net = Reception.sansRemplissage(brut)
+                note(true, "photo complétée de zéros : \(brut.count) octets, ouverte \(MontagePhoto.reduire(brut, cote: 3000) != nil) ; sans les zéros : \(net.count) octets, ouverte \(MontagePhoto.reduire(net, cote: 3000) != nil)")
+            }
             if n != 3 { for x in await AppareilPhotoUSB.partage.lignes { note(true, "journal : " + x) } }
         }
     }

@@ -36,7 +36,9 @@ class Appareil:
         s.ajouter(0xB101 if s.marque in ("canon", "sony") else 0x3000, b"RAW" * 400_000)
         # Taille d'une vraie photo, et multiple de 512 une fois sur deux : le cas délicat du câble USB.
         if not brute_seule:
-            d = JPEG + bytes(6_000_000); s.ajouter(0x3801, d + bytes(-(len(d) + 12) % 512 + (s.prises % 2)))
+            # Canon : des zéros après la photo. Les autres : un vrai gros JPEG (blocs de commentaire au début).
+            d = JPEG + bytes(6_000_000) if s.marque == "canon" else JPEG[:2] + (b"\xff\xfe\xff\xff" + b"x" * 65533) * 92 + JPEG[2:]
+            s.ajouter(0x3801, d + bytes(-(len(d) + 12) % 512 + (s.prises % 2)))
 
     def fiche(s, n):
         f, d = s.objets[n]
@@ -150,6 +152,7 @@ class Web(http.server.BaseHTTPRequestHandler):
         with VERROU:
             if p[0] == "marque": A = Appareil(p[1])
             elif p[0] == "photo": A.photo()
+            elif p[0] == "jpeg": return s.rep(JPEG + bytes(6_000_000), type_="image/jpeg")
             elif p[0] == "brute": A.photo(True)
             s.rep(json.dumps({"marque": A.marque, "vendeur": USB[A.marque][0], "nom": USB[A.marque][2], "prises": A.prises, "lues": A.lues, "refus": A.refus}).encode(), type_="application/json")
 

@@ -162,6 +162,7 @@ struct NouvelEvenementView: View {
                 }
             }
             .sheet(isPresented: $editeurCadre) { EditeurDecorView(photo: $photo, cadre: cadresTypes[.photo] ?? cadre) }
+            .modifier(FondLogo())
             .navigationTitle(enModification ? "Modifier l'événement" : (source != nil ? "Copier l'événement" : "Nouvel événement"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

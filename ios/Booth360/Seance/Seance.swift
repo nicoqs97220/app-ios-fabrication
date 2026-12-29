@@ -153,7 +153,7 @@ final class Seance: ObservableObject {
             let d = try Data(contentsOf: u)
             photos = Array(repeating: d, count: format.poses)
         } else if source == .dslr {
-            photos = try await photosDSLR(evenement: evenement, style: style)
+            photos = try await photosDSLR(evenement: evenement, style: style, demo: demo)
         } else {
             await maj(.preparation("Ouverture de l'appareil photo…"))
             cameraPhoto.filtrer(style.filtre, style.retouche)
@@ -210,7 +210,7 @@ final class Seance: ObservableObject {
 
     // MARK: - DSLR
 
-    private func photosDSLR(evenement: EvenementLocal, style: StylePhoto) async throws -> [Data] {
+    private func photosDSLR(evenement: EvenementLocal, style: StylePhoto, demo: Bool) async throws -> [Data] {
         let format = style.format
         let dslr = await AppareilPhotoUSB.partage
         let parBouton = UserDefaults.standard.bool(forKey: "dslrBouton")
@@ -237,7 +237,7 @@ final class Seance: ObservableObject {
                     d = try await dslr.prendre()
                 }
                 photos.append(d)
-                try? d.write(to: evenement.nouvellePrise(extension: "jpg"))   // photo d'origine gardée
+                if !demo { try? d.write(to: evenement.nouvellePrise(extension: "jpg")) }   // photo d'origine gardée
                 await montrer(d, numero: i, style: style)
             }
             await dslr.arreterApercu()

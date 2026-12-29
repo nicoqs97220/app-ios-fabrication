@@ -107,6 +107,7 @@ struct ContactView: View {
                 Link(destination: URL(string: "https://360fwi972.com/")!) { Label("360fwi972.com", systemImage: "globe") }
             }
         }
+        .modifier(FondLogo())
         .navigationTitle("Contact et assistance").navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -189,18 +190,5 @@ struct EnTeteLogo: View {
                 .frame(width: 230).rotationEffect(.degrees(-14)).offset(x: 70, y: 18)
         }
         .background(Self.degrade).clipShape(RoundedRectangle(cornerRadius: 24))
-    }
-}
-
-struct FondLogo: ViewModifier {
-    func body(content: Content) -> some View {
-        content.scrollContentBackground(.hidden).background {
-            ZStack(alignment: .bottomTrailing) {
-                Color(.systemGroupedBackground)
-                Image("Logo360FWI").renderingMode(.template).resizable().scaledToFit().foregroundColor(.primary).opacity(0.05)
-                    .frame(width: 420).rotationEffect(.degrees(-14)).offset(x: 110, y: 60)
-            }
-            .ignoresSafeArea()
-        }
     }
 }

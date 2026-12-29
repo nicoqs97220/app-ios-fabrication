@@ -102,7 +102,7 @@ struct SeanceView: View {
             }
         case .annonce:
             VStack(spacing: 14) {
-                Text("Préparez-vous !").font(.system(size: 54, weight: .heavy, design: .rounded))
+                Text("Préparez-vous !").font(.system(size: 54, weight: .heavy, design: .rounded)).lineLimit(1).minimumScaleFactor(0.5)
                 Text("Si vous n'êtes pas sur la photo, écartez-vous.").font(.title2.bold())
             }
             .multilineTextAlignment(.center).foregroundColor(.white).shadow(radius: 8)

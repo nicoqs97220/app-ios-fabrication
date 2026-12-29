@@ -227,6 +227,7 @@ struct InscriptionView: View {
                 .disabled(envoi || (mode == .code ? qr == nil : mode == .compte ? identifiant.isEmpty || code.isEmpty : nom.isEmpty || mail.isEmpty))
             }
         }
+        .modifier(FondLogo())
         .navigationTitle(fiche ? "Bienvenue" : "Mon compte")
         .interactiveDismissDisabled(fiche)
         .onAppear { if let q = qrRecu { qr = q; mode = .code } }
@@ -303,6 +304,7 @@ struct CompteView: View {
             if let erreur { Text(erreur).foregroundColor(.red) }
             Section { Button("Supprimer mon compte", role: .destructive) { suppression = true } } footer: { Text("Mon Photobooth Perso, by 360 FWI") }
         }
+        .modifier(FondLogo())
         .navigationTitle("Mon compte")
         .confirmationDialog("Supprimer ton compte ?", isPresented: $suppression, titleVisibility: .visible) {
             Button("Oui, supprimer", role: .destructive) { Task { erreur = await compte.supprimer(); if erreur == nil { fermer() } } }

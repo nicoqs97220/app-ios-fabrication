@@ -199,6 +199,7 @@ struct PassesView: View {
             if let m = passes.message { Text(m).font(.footnote) }
             Section { Button("Retrouver mes achats") { Task { await passes.restaurer() } } } footer: { Text("Mon Photobooth Perso, by 360 FWI") }
         }
+        .modifier(FondLogo())
         .navigationTitle("Mon accès")
         .confirmationDialog("Démarrer maintenant ?", isPresented: Binding(get: { aDemarrer != nil }, set: { if !$0 { aDemarrer = nil } }), titleVisibility: .visible, presenting: aDemarrer) { a in
             Button("Oui, démarrer") { passes.demarrer(a) }

@@ -57,7 +57,7 @@ struct DiaporamaTeleView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Les photos de la soirée défilent en grand sur une télé ou un ordinateur. Rien n'est envoyé à part un lien.").font(.headline)
+            Text("Les photos de l'événement défilent en grand sur une télé ou un ordinateur. Rien n'est envoyé à part un lien.").font(.headline)
             etape(1, "Envoie-toi le lien, ou recopie-le dans l'ordinateur.")
             etape(2, "Ouvre-le sur l'ordinateur branché à la télé, ou dans le navigateur de la télé.")
             etape(3, "Touche « Plein écran ». Les photos changent toutes les 6 secondes et les nouvelles arrivent toutes seules.")
@@ -71,6 +71,20 @@ struct DiaporamaTeleView: View {
         HStack(alignment: .top, spacing: 12) {
             Text("\(n)").font(.headline).foregroundColor(.white).frame(width: 28, height: 28).background(Circle().fill(Color.accentColor))
             Text(t).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// Le logo 360 FWI en filigrane très clair, incliné, derrière les listes.
+struct FondLogo: ViewModifier {
+    func body(content: Content) -> some View {
+        content.scrollContentBackground(.hidden).background {
+            ZStack(alignment: .bottomTrailing) {
+                Color(.systemGroupedBackground)
+                Image("Logo360FWI").renderingMode(.template).resizable().scaledToFit().foregroundColor(.primary).opacity(0.05)
+                    .frame(width: 420).rotationEffect(.degrees(-14)).offset(x: 110, y: 60)
+            }
+            .ignoresSafeArea()
         }
     }
 }

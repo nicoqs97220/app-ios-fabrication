@@ -12,7 +12,7 @@ enum FiligraneDemo {
         UIGraphicsPushContext(c); defer { UIGraphicsPopContext() }
         let logo = UIImage(named: "Logo360FWI"), pas = min(t.width, t.height) * 0.42
         let angle = CGFloat.random(in: -0.62 ... -0.38), dx = CGFloat.random(in: 0..<pas), dy = CGFloat.random(in: 0..<pas)
-        let police = UIFont.systemFont(ofSize: pas * 0.13, weight: .heavy)
+        let police = UIFont.systemFont(ofSize: pas * 0.105, weight: .heavy)
         let ombre = NSShadow(); ombre.shadowColor = UIColor.black.withAlphaComponent(0.6); ombre.shadowBlurRadius = 3
         let attributs: [NSAttributedString.Key: Any] = [.font: police, .foregroundColor: UIColor.white.withAlphaComponent(0.8), .shadow: ombre]
         c.saveGState()

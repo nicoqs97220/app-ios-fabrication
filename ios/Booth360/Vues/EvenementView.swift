@@ -135,7 +135,7 @@ struct EvenementView: View {
             // Demande de NicosS (28/12/2026) : la galerie de toute la soirée doit se voir du premier coup d'œil.
             if let g = Galerie.lienGalerie(evenement: evenement.dossier), let u = URL(string: g) {
                 Section {
-                    Link(destination: u) { LigneLegende("Voir toutes les photos", "photo.stack", "Ouvre la page Internet avec tout ce qui a été pris pendant la soirée.") }
+                    Link(destination: u) { LigneLegende("Voir toutes les photos", "photo.stack", "Ouvre la page Internet avec tout ce qui a été pris pendant l'événement.") }
                     Button { fenetre = .qr } label: { LigneLegende("QR code de la galerie", "qrcode", "À montrer ou à imprimer : les invités le scannent et retrouvent toutes les photos.") }
                     ShareLink(item: u) { LigneLegende("Envoyer le lien aux invités", "square.and.arrow.up", "Par WhatsApp, SMS ou mail.") }
                 } header: {
@@ -359,6 +359,7 @@ struct EvenementView: View {
                 Text(texteCloture)
             }
         }
+        .modifier(FondLogo())
         .navigationTitle(r.nom)
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {

@@ -309,6 +309,8 @@ fun FicheVue(nav: Navigation, e: Evenement) {
         if (e.forfait > 0) Text(if (reste > 0) "Il reste $reste photo${if (reste > 1) "s" else ""} sur ${e.forfait}" else "Forfait de ${e.forfait} photos terminé", fontWeight = FontWeight.Bold)
         Grand("Lancer le photobooth", e.types.any { it != "photo" || !plein }) { nav.aller(if (Compte.ouvert) Ecran.Seance(e.ref) else Ecran.Acces) }
         TempsRestant()
+        // Demande de NicosS (29/12/2026) : un photographe garde son appareil, ses photos arrivent ici par le câble.
+        if (Compte.permis("photo")) LigneLegende("Mode photographe", Icons.Filled.CameraEnhance, "Branche ton appareil photo avec un câble. Chaque photo que tu prends arrive ici et part dans la galerie des invités.") { nav.aller(if (Compte.ouvert) Ecran.Photographe(e.ref) else Ecran.Acces) }
         if (!Compte.ouvert) { Note("Les photos demandent une durée en cours."); LigneLegende("Essayer en démo, gratuitement", Icons.Filled.AutoAwesome, "Tout marche pour de vrai, mais la photo est petite et couverte de logos. Elle n'est pas gardée.") { nav.aller(if (Compte.demoPossible) Ecran.Seance(e.ref, true) else Ecran.Acces) } }
         Titre("Galerie de l'événement")
         LigneLegende("Voir toutes les photos", Icons.Filled.PhotoLibrary, "Ouvre la page Internet avec tout ce qui a été pris pendant l'événement.") { ouvrirPage(c, e.lienGalerie) }

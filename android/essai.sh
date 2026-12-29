@@ -16,6 +16,12 @@ if [ "$1" = doigts ]; then
   for g in 1 2 3 4; do adb shell monkey -p fr.fwi360.monphotobooth --pct-syskeys 0 --pct-appswitch 5 -s $g --throttle 60 2500 2>&1 | tail -12 | tee -a vues/essai.txt; adb shell screencap -p /sdcard/Download/d$g.png; adb pull /sdcard/Download/d$g.png vues/ || true; done
   kill $G $L; [ "$(grep -c "Events injected: 2500" vues/essai.txt)" = 4 ] && ! grep -q "FATAL EXCEPTION" vues/journal.txt; exit $?
 fi
+if [ "$1" = photographe ]; then
+  # Mode photographe : l'application normale, un faux appareil photo au bout du câble.
+  python3 outils/faux-appareil.py > faux.log 2>&1 & F=$!
+  timeout 1500 python3 outils/essai-android-photographe.py 2>&1 | tee vues/essai.txt
+  kill $G $L $F; cat faux.log | tail -20; grep -q "^FIN" vues/essai.txt && ! grep -q "FATAL EXCEPTION" vues/journal.txt; exit $?
+fi
 if [ "${1#reel}" != "$1" ]; then
   # Comme un client : l'application normale, touchée à l'écran, sans l'outil d'essai.
   timeout 1700 python3 outils/essai-android-reel.py 3 2>&1 | tee vues/essai.txt

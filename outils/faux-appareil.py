@@ -1,4 +1,4 @@
-"""Faux appareil photo USB pour les essais : Canon, Nikon, Nikon Z, Sony ou autre marque.
+"""Faux appareil photo USB pour les essais : Canon, Nikon, Nikon Z, Sony, Fujifilm ou autre marque.
 Il parle le langage PTP décrit par la documentation libre de libgphoto2. Ce n'est PAS la preuve qu'un vrai appareil marche.
 - 8791 : les paquets du câble USB (application Android)      - 8790 /ptp : une commande par requête (application iPhone)
 - 8790 /marque/canon : branche un autre appareil             - /photo : le photographe appuie (RAW + JPEG)
@@ -9,10 +9,10 @@ JPEG = (ICI / "android/app/src/androidTest/assets/gens.jpg").read_bytes()
 OK, INCONNU, OCCUPE, POIGNEE, ERREUR, PARAMETRE = 0x2001, 0x2005, 0x2019, 0x2009, 0x2002, 0x201D
 VERROU = threading.RLock()
 USB = {"canon": (0x04A9, 0x32E1, "Canon EOS 2000D"), "nikon": (0x04B0, 0x0440, "NIKON D7500"), "nikonz": (0x04B0, 0x0450, "NIKON Z 6"),
-       "sony": (0x054C, 0x0C33, "ILCE-7M4"), "autre": (0x04CB, 0x02E3, "X-T4")}
+       "sony": (0x054C, 0x0C33, "ILCE-7M4"), "fuji": (0x04CB, 0x02E3, "X-T4"), "autre": (0x04DA, 0x2382, "DC-S5")}
 BASE = [0x1001, 0x1002, 0x1003, 0x1007, 0x1008, 0x1009, 0x101B]
 PLUS = {"canon": [0x9110, 0x9114, 0x9115, 0x9116, 0x9117, 0x911A, 0x911D, 0x9128, 0x9129], "nikon": [0x90C7, 0x90C8, 0x9207], "nikonz": [0x941C, 0x90C8, 0x9207],
-        "sony": [0x9201, 0x9202, 0x9205, 0x9207, 0x9209], "autre": []}
+        "sony": [0x9201, 0x9202, 0x9205, 0x9207, 0x9209], "fuji": [0x100B], "autre": []}
 
 
 def texte(t): return bytes([len(t) + 1]) + (t + "\0").encode("utf-16le")

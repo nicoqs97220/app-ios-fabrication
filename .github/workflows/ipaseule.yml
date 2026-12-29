@@ -1,0 +1,23 @@
+name: iPhone seule
+on: { workflow_dispatch: {} }
+jobs:
+  ipa:
+    runs-on: macos-26-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Projet Xcode
+        run: |
+          curl -fsSL -o xg.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          unzip -q xg.zip -d "$RUNNER_TEMP/xg"
+          cd ios && "$RUNNER_TEMP/xg/xcodegen/bin/xcodegen" generate
+      - name: Mon Photobooth Perso (IPA non signe)
+        run: |
+          cd ios; mkdir -p sortie
+          xcodebuild -project Booth360.xcodeproj -target MonPhotobooth -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > j.log 2>&1 || true
+          grep -E "error:|BUILD (SUCCEEDED|FAILED)" j.log || true
+          grep -q "BUILD SUCCEEDED" j.log || { echo "ECHEC"; tail -40 j.log; exit 1; }
+          rm -rf p; mkdir -p p/Payload; cp -R build/Release-iphoneos/MonPhotobooth.app p/Payload/; (cd p && zip -qry ../sortie/MonPhotobooth.ipa Payload)
+          ls -lh sortie
+      - uses: actions/upload-artifact@v4
+        with: { name: ipa-seule, path: ios/sortie/MonPhotobooth.ipa, retention-days: 1 }

@@ -1,13 +1,13 @@
 name: Photographe au doigt
-on: { workflow_dispatch: {}, push: { branches: [photographe-doigt] } }
+on: { workflow_dispatch: {}, push: { branches: [photographe-doigt-2] } }
 jobs:
   essai:
     strategy:
       fail-fast: false
       matrix:
         partie: [doigt]
-        genre: [iPhone, iPad]
-        mac: [macos-15-intel]
+        genre: [iPhone]
+        mac: [macos-26-intel, macos-15]
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 40
     steps:
@@ -56,6 +56,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: essai-${{ matrix.genre }}-${{ matrix.partie }}
+          name: essai-${{ matrix.genre }}-${{ matrix.partie }}-${{ matrix.mac }}
           path: essai
           retention-days: 1

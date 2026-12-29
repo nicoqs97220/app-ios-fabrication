@@ -29,9 +29,10 @@ final class Essai {
         try? FileManager.default.createDirectory(at: sortie, withIntermediateDirectories: true)
     }
 
+    private let debut = Date()
     private func note(_ ok: Bool, _ t: String) {
         let l = (ok ? "OK    " : "ECHEC ") + t
-        rapport += l + "\n"
+        rapport += l + String(format: " [%.0f s]", Date().timeIntervalSince(debut)) + "\n"
         dire(l)
         try? rapport.write(to: sortie.appendingPathComponent("rapport.txt"), atomically: true, encoding: .utf8)
     }
@@ -60,7 +61,7 @@ final class Essai {
         do {
             contacts()
             questionnaire()
-            // -essai.partie photos, videos (360) ou boomerang (et GIF) : trois essais côte à côte, sans rien retirer.
+            // -essai.partie photos, videos (360), boomerang ou gif : quatre essais côte à côte, sans rien retirer.
             let partie = UserDefaults.standard.string(forKey: "essai.partie") ?? "tout"
             if partie == "tout" || partie == "photos" {
                 try await retouches()
@@ -160,7 +161,7 @@ final class Essai {
             c.cgContext.stroke(CGRect(x: 30, y: 30, width: 1020, height: 1860), width: 60)
             ("CADRE D'ESSAI" as NSString).draw(at: CGPoint(x: 260, y: 1700), withAttributes: [.font: UIFont.boldSystemFont(ofSize: 70), .foregroundColor: UIColor.white])
         }.pngData()
-        for (type, duree) in [(TypeSeance.video360, 9.0), (.boomerang, Evenement.dureePriseCourte(.boomerang)), (.gif, Evenement.dureePriseCourte(.gif))] where partie == "tout" || (partie == "videos") == (type == .video360) {
+        for (type, duree) in [(TypeSeance.video360, 9.0), (.boomerang, Evenement.dureePriseCourte(.boomerang)), (.gif, Evenement.dureePriseCourte(.gif))] where partie == "tout" || partie == (type == .video360 ? "videos" : type.rawValue) {
             let film = FileManager.default.temporaryDirectory.appendingPathComponent("essai-\(type.rawValue).mov")
             try await filmer(film, duree)
             let e = try biblio.creer(nom: "Essai \(type.rawValue)", date: Date(), cadre: cadre, extensionCadre: "png", musique: nil,

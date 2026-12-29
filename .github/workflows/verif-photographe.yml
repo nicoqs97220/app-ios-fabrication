@@ -2,7 +2,7 @@ name: Verif photographe
 on: { workflow_dispatch: {} }
 jobs:
   doigt:
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4

@@ -9,6 +9,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -32,9 +34,12 @@ sealed interface Ecran {
     data class Photo(val ref: String, val nom: String) : Ecran
 }
 
-class Navigation {
+class Navigation(evenement: String = "") {
     private val pile = mutableStateListOf<Ecran>(Ecran.Accueil)
+    init { if (evenement.isNotEmpty()) pile.add(Ecran.Fiche(evenement)) }
     val haut get() = pile.last()
+    /** Événement ouvert, gardé par Android quand il ferme l'application en arrière-plan : on y revient. */
+    val evenement: String get() = pile.firstNotNullOfOrNull { (it as? Ecran.Fiche)?.ref } ?: ""
     val racine get() = pile.size == 1
     fun aller(e: Ecran) { pile.add(e) }
     fun remplacer(e: Ecran) { pile.add(e); pile.removeAt(pile.size - 2) }
@@ -57,7 +62,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun Contenu() {
-    val nav = remember { Navigation() }; val portee = rememberCoroutineScope()
+    val nav = rememberSaveable(saver = Saver({ it.evenement }, { Navigation(it) })) { Navigation() }; val portee = rememberCoroutineScope()
     LifecycleResumeEffect(Unit) { Envois.relancer(); portee.launch { Compte.synchroniser() }; onPauseOrDispose { } }
     LaunchedEffect(Compte.qrRecu) { if (Compte.qrRecu != null) { nav.accueil(); nav.aller(Ecran.Inscription(null)) } }
     BackHandler(!nav.racine) { nav.retour() }

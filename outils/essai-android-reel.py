@@ -84,7 +84,9 @@ def parcours(k):
     toucher("Essayer en démo, gratuitement"); direct("Prendre la photo", 40)
     attendre("C'était une démo", 120); attendre("reste en ligne 24 heures", 40); vue(f"reel{k}-2-demo"); dire("démo photo, mise en ligne")
     toucher("Terminer"); http(f"/fin/{int(time.time() * 1000) + 5 * 3600_000}")
-    adb("shell", "input", "keyevent", "3"); time.sleep(2); adb("shell", "am", "start", "-W", "-n", P + "/.MainActivity"); attendre("Il te reste", 40); dire("durée reçue au retour dans l'application")
+    # Passage en arrière-plan, puis fermeture par Android (manque de mémoire) : on doit revenir sur l'événement.
+    adb("shell", "input", "keyevent", "3"); time.sleep(3); adb("shell", "am", "kill", P); time.sleep(1); dire("fermée par Android" if not adb("shell", "pidof", P).strip() else "pas fermée")
+    adb("shell", "am", "start", "-W", "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", "-n", P + "/.MainActivity"); attendre("Lancer le photobooth", 40); attendre("Il te reste", 40); dire("durée reçue au retour dans l'application")
     toucher("Lancer le photobooth"); types = ("Photo", "Boomerang", "GIF")
     for t in types:
         direct(t, 40); attendre("Prendre la photo" if t == "Photo" else f"Lancer le {t}", 40); time.sleep(3)

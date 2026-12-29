@@ -1,0 +1,37 @@
+name: Verif photographe
+on: { workflow_dispatch: {} }
+jobs:
+  doigt:
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Galerie et appareil d'essai
+        run: |
+          nohup python3 outils/galerie-essai.py > galerie.log 2>&1 &
+          nohup python3 outils/faux-appareil.py > faux.log 2>&1 &
+          sleep 3; curl -s localhost:8787/l/x || true; curl -s localhost:8790/ptp || true
+      - name: Compilation
+        run: |
+          curl -fsSL -o xg.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          unzip -q xg.zip -d "$RUNNER_TEMP/xg"
+          cd ios && "$RUNNER_TEMP/xg/xcodegen/bin/xcodegen" generate
+          /usr/libexec/PlistBuddy -c "Set :GalerieURL http://localhost:8787" Booth360/Info.plist
+          id=$(xcrun simctl list devices available | grep "iPhone" | head -1 | grep -oE '[0-9A-F-]{36}')
+          echo "ID=$id" >> "$GITHUB_ENV"
+          xcrun simctl boot "$id" &
+          xcodebuild build-for-testing -project Booth360.xcodeproj -scheme Essais -destination "id=$id" -derivedDataPath dd CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error:|BUILD SUCCEEDED|BUILD FAILED" || true
+          test -d dd/Build/Products/Debug-iphonesimulator/Booth360.app
+      - name: Test Mode photographe seulement
+        run: |
+          cd ios
+          xcrun simctl bootstatus "$ID" > /dev/null
+          xcodebuild test-without-building -project Booth360.xcodeproj -scheme Essais -destination "id=$ID" -derivedDataPath dd -only-testing:EssaisTactiles/EssaisTactiles/test9Photographe -resultBundlePath ../pg.xcresult > ../pg.log 2>&1 || true
+          grep -E "Test Case|error:|écran absent|Executed" ../pg.log || true
+          cd ..; mkdir -p sortie
+          xcrun xcresulttool export attachments --path pg.xcresult --output-path sortie 2>/dev/null || true
+          cp pg.log sortie/ || true
+          grep -q "test9Photographe.* passed" pg.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: verif-photographe, path: sortie, retention-days: 1 }

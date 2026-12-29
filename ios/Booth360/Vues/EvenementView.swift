@@ -450,8 +450,9 @@ struct EvenementView: View {
                 }
             }
         }
-        .fullScreenCover(isPresented: $diaporama) { DiaporamaView(evenement: evenement) }
-        .fullScreenCover(isPresented: $photographe, onDismiss: { sorties = bibliotheque.sorties(de: evenement) }) { PhotographeView(evenement: evenement) }
+        // Chaque plein écran sur son propre support (EmptyView) : plusieurs .fullScreenCover sur une même vue ne s'ouvrent pas de façon fiable sous SwiftUI.
+        .background(EmptyView().fullScreenCover(isPresented: $diaporama) { DiaporamaView(evenement: evenement) })
+        .background(EmptyView().fullScreenCover(isPresented: $photographe, onDismiss: { sorties = bibliotheque.sorties(de: evenement) }) { PhotographeView(evenement: evenement) })
         .sheet(item: $fenetre, onDismiss: { nbReponses = Reponses.lire(evenement.dossier).count }) { f in
             if f == .reponses { ReponsesView(evenement: evenement) } else { NavigationStack {
                 ScrollView {
@@ -498,7 +499,7 @@ struct EvenementView: View {
                 }
             } }
         }
-        .fullScreenCover(isPresented: $seanceOuverte, onDismiss: {
+        .background(EmptyView().fullScreenCover(isPresented: $seanceOuverte, onDismiss: {
             nbReponses = Reponses.lire(evenement.dossier).count
             sorties = bibliotheque.sorties(de: evenement)
             bibliotheque.recharger()
@@ -509,7 +510,7 @@ struct EvenementView: View {
                        videoImportee: sourceEffective == .photo ? videoImportee : nil, demo: demo)
                 .environmentObject(ble)
                 .environmentObject(wifi)
-        }
+        })
         .sheet(isPresented: $connexion) {
             ConnexionGoProView(quandPret: {
                 connexion = false

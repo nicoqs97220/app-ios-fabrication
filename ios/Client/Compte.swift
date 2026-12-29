@@ -9,7 +9,11 @@ final class Compte: ObservableObject {
     struct Reponse: Decodable {
         let ok: Bool?; let erreur: String?; let identifiant: String?; let pseudo: String?; let nom: String?; let code: String?; let cle: String?
         let etat: String?; let fin: Double?; let coupe: Bool?; let refuses: [String]?; let reglages: Marque.Reglages?
+        struct Tel: Decodable, Equatable { let modele: String; let vu: Double }
+        let verrou: Bool?; let max_appareils: Int?; let appareils: [Tel]?; let qr: String?; let avertissement: Bool?; let lien: String?
     }
+    /// 3e appareil : le serveur prévient avant de bloquer tout le compte.
+    struct Avertissement: LocalizedError { let texte: String; var errorDescription: String? { texte } }
 
     @Published private(set) var identifiant: String?
     /// Nom de connexion affiché : celui choisi par le client, sinon l'identifiant d'origine.
@@ -19,6 +23,13 @@ final class Compte: ObservableObject {
     @Published private(set) var fin: Date?
     @Published private(set) var coupe = false
     @Published private(set) var deconnecte = false
+    /// Compte bloqué : ouvert sur plus de 2 appareils.
+    @Published private(set) var verrou = false
+    @Published private(set) var appareils: [Reponse.Tel] = []
+    @Published private(set) var maxAppareils = 2
+    /// Lien du QR code de connexion (vide : désactivé par 360 FWI).
+    @Published private(set) var qr = ""
+    var texteArret: String { verrou ? "Compte bloqué : ouvert sur plus de \(maxAppareils) appareils. Contacte 360 FWI." : "Accès arrêté : contacte 360 FWI" }
     @Published private(set) var message = Marque.reglages.message
     weak var bibliotheque: Bibliotheque?
     private var enCours = false, aRefaire = false
@@ -27,16 +38,23 @@ final class Compte: ObservableObject {
     private init() {
         identifiant = d.string(forKey: Marque.cleIdentifiant)
         pseudo = d.string(forKey: "client.pseudo"); code = d.string(forKey: "client.code"); nom = d.string(forKey: "client.nom")
-        coupe = d.bool(forKey: "client.coupe")
+        coupe = d.bool(forKey: "client.coupe"); verrou = d.bool(forKey: "client.verrou"); qr = d.string(forKey: "client.qr") ?? ""
         let f = d.double(forKey: "client.fin"); fin = f > 0 ? Date(timeIntervalSince1970: f) : nil
     }
 
     var inscrit: Bool { identifiant != nil && Galerie.jeton != nil }
 
     private var appareil: String {
-        if let a = d.string(forKey: "acces.appareil") { return a }
-        let a = String(UUID().uuidString.lowercased().replacingOccurrences(of: "-", with: "").prefix(16))
-        d.set(a, forKey: "acces.appareil"); return a
+        // Gardé dans le trousseau : supprimer puis réinstaller l'app ne compte pas comme un nouvel appareil.
+        let base: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: "fr.fwi360.monphotobooth.appareil", kSecAttrAccount: "id"]
+        var q = base; q[kSecReturnData] = true
+        var x: CFTypeRef?
+        if SecItemCopyMatching(q as CFDictionary, &x) == errSecSuccess, let t = (x as? Data).flatMap({ String(data: $0, encoding: .utf8) }), t.count == 16 { return t }
+        let a = d.string(forKey: "acces.appareil") ?? String(UUID().uuidString.lowercased().replacingOccurrences(of: "-", with: "").prefix(16))
+        d.set(a, forKey: "acces.appareil")
+        var n = base; n[kSecValueData] = Data(a.utf8); n[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        SecItemAdd(n as CFDictionary, nil)
+        return a
     }
 
     private func appeler(_ quoi: String, _ corps: [String: Any]) async throws -> Reponse {
@@ -49,6 +67,7 @@ final class Compte: ObservableObject {
         let j = try JSONDecoder().decode(Reponse.self, from: donnees)
         guard j.ok == true else {
             if (rep as? HTTPURLResponse)?.statusCode == 401, quoi == "etat" { deconnecte = true }
+            if j.avertissement == true { throw Avertissement(texte: j.erreur ?? "") }
             throw ErreurMontage.message(j.erreur ?? "Réponse inattendue du serveur.")
         }
         return j
@@ -56,6 +75,8 @@ final class Compte: ObservableObject {
 
     private func garder(_ j: Reponse, code nouveau: String?) {
         identifiant = j.identifiant; pseudo = j.pseudo ?? j.identifiant; d.set(pseudo, forKey: "client.pseudo"); nom = j.nom; coupe = j.coupe ?? false; deconnecte = false
+        verrou = j.verrou ?? false; d.set(verrou, forKey: "client.verrou"); appareils = j.appareils ?? appareils; maxAppareils = j.max_appareils ?? 2
+        if let q = j.qr { qr = q; d.set(q, forKey: "client.qr") }
         fin = (j.fin ?? 0) > 0 ? Date(timeIntervalSince1970: j.fin! / 1000) : nil
         d.set(identifiant, forKey: Marque.cleIdentifiant); d.set(nom, forKey: "client.nom")
         d.set(coupe, forKey: "client.coupe"); d.set(fin?.timeIntervalSince1970 ?? 0, forKey: "client.fin")
@@ -79,16 +100,42 @@ final class Compte: ObservableObject {
         } catch { return error.localizedDescription }
     }
 
-    func connecter(identifiant: String, code: String) async -> String? {
-        do { garder(try await appeler("connexion", ["identifiant": identifiant, "code": code]), code: code); await synchroniser(); return nil }
-        catch { return error.localizedDescription }
+    func connecter(identifiant: String, code: String, continuer: Bool = false) async throws {
+        garder(try await appeler("connexion", ["identifiant": identifiant, "code": code, "continuer": continuer]), code: code); await synchroniser()
+    }
+
+    /// Connexion avec le QR code donné par 360 FWI.
+    func connecter(qr: String, continuer: Bool = false) async throws {
+        let j = try await appeler("connexion", ["qr": qr, "continuer": continuer])
+        garder(j, code: j.code); await synchroniser()
+    }
+
+    /// Le code du QR : lien de la page, lien de l'app, ou le code seul.
+    static func codeQR(_ t: String) -> String? {
+        let c = t.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: CharacterSet(charactersIn: "#/")).last ?? ""
+        return c.range(of: "^[a-z0-9]{6}\\.[a-z0-9]{24}$", options: .regularExpression) == nil ? nil : c
+    }
+
+    func ecrire(_ t: String) async -> String? {
+        let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        do { _ = try await appeler("message", ["cle": Galerie.jeton ?? "", "texte": t, "version": v]); return nil } catch { return error.localizedDescription }
+    }
+
+    /// Nombre de démos faites sur cet appareil.
+    static let demosMax = 20
+    var demos: Int { d.integer(forKey: "client.demos") }
+    func demoFaite() { d.set(demos + 1, forKey: "client.demos") }
+    /// Met la photo de démo en ligne 24 h et renvoie son lien pour le QR code.
+    func lienDemo(_ image: Data) async -> String? {
+        guard inscrit else { return nil }
+        return try? await appeler("demo", ["cle": Galerie.jeton ?? "", "image": image.base64EncodedString()]).lien
     }
 
     func supprimer() async -> String? {
         do {
             _ = try await appeler("supprimer", ["cle": Galerie.jeton ?? ""])
-            for k in [Marque.cleIdentifiant, "client.pseudo", "client.nom", "client.code", "client.fin", "client.coupe"] { d.removeObject(forKey: k) }
-            Galerie.oublierJeton(); identifiant = nil; pseudo = nil; code = nil; nom = nil; fin = nil; coupe = false
+            for k in [Marque.cleIdentifiant, "client.pseudo", "client.nom", "client.code", "client.fin", "client.coupe", "client.verrou", "client.qr"] { d.removeObject(forKey: k) }
+            Galerie.oublierJeton(); identifiant = nil; pseudo = nil; code = nil; nom = nil; fin = nil; coupe = false; verrou = false; qr = ""; appareils = []
             return nil
         } catch { return error.localizedDescription }
     }
@@ -130,8 +177,13 @@ final class Compte: ObservableObject {
 struct InscriptionView: View {
     @ObservedObject var compte = Compte.partage
     @Environment(\.dismiss) var fermer
+    /// QR reçu en ouvrant l'app depuis l'appareil photo.
+    var qrRecu: String?
     var termine: () -> Void = {}
-    @State private var dejaClient = false
+    @State private var mode = Mode.nouveau
+    @State private var qr: String?
+    @State private var avertissement: String?
+    enum Mode { case nouveau, compte, code }
     @State private var nom = ""
     @State private var mail = ""
     @State private var telephone = ""
@@ -150,10 +202,16 @@ struct InscriptionView: View {
                     LabeledContent("Identifiant") { Text(compte.pseudo ?? "").font(.title3.monospaced().bold()).textSelection(.enabled) }
                     LabeledContent("Mot de passe") { Text(compte.code ?? "").font(.title3.monospaced().bold()).textSelection(.enabled) }
                 } header: { Text("Ton compte est prêt") } footer: { Text("Note-les ou fais une capture d'écran : ils servent à ouvrir ton photobooth sur un autre appareil. Tu les retrouves dans « Mon compte ».") }
+                Section { AvisAppareils(nombre: compte.maxAppareils) }
                 Button("Continuer") { fermer(); termine() }.font(.headline)
             } else {
-                Picker("", selection: $dejaClient) { Text("Nouveau").tag(false); Text("J'ai déjà un compte").tag(true) }.pickerStyle(.segmented)
-                if dejaClient {
+                Picker("", selection: $mode) { Text("Nouveau").tag(Mode.nouveau); Text("J'ai un compte").tag(Mode.compte); Text("QR code").tag(Mode.code) }.pickerStyle(.segmented)
+                if mode == .code {
+                    Section { LecteurQR { qr = $0 } } footer: { Text("Le QR code donné par 360 FWI, ou celui de « Mon compte » sur ton autre appareil. S'il est sur ce téléphone, choisis son image.") }
+                    if qr != nil { Label("QR code lu", systemImage: "checkmark.circle.fill").foregroundColor(.green) }
+                    Section { AvisAppareils(nombre: 2) }
+                } else if mode == .compte {
+                    Section { AvisAppareils(nombre: 2) }
                     Section { TextField("Identifiant", text: $identifiant).textInputAutocapitalization(.never).autocorrectionDisabled()
                         TextField("Mot de passe", text: $code).textInputAutocapitalization(.never).autocorrectionDisabled() }
                 } else {
@@ -165,20 +223,32 @@ struct InscriptionView: View {
                     } footer: { Text("Ces informations vont à 360 FWI, seulement pour gérer ton accès et t'aider. Tu peux supprimer ton compte à tout moment dans « Mon compte ».") }
                 }
                 if let erreur { Text(erreur).foregroundColor(.red) }
-                Button {
-                    envoi = true; erreur = nil
-                    Task {
-                        erreur = dejaClient ? await compte.connecter(identifiant: identifiant.trimmingCharacters(in: .whitespaces), code: code.trimmingCharacters(in: .whitespaces))
-                                            : await compte.inscrire(nom: nom, mail: mail.trimmingCharacters(in: .whitespaces), telephone: telephone, date: date)
-                        envoi = false
-                        if erreur == nil { if dejaClient { fermer(); termine() } else { fiche = true } }
-                    }
-                } label: { HStack { if envoi { ProgressView() }; Text(dejaClient ? "Me connecter" : "Créer mon compte").font(.headline) } }
-                .disabled(envoi || (dejaClient ? identifiant.isEmpty || code.isEmpty : nom.isEmpty || mail.isEmpty))
+                Button { valider() } label: { HStack { if envoi { ProgressView() }; Text(mode == .nouveau ? "Créer mon compte" : "Me connecter").font(.headline) } }
+                .disabled(envoi || (mode == .code ? qr == nil : mode == .compte ? identifiant.isEmpty || code.isEmpty : nom.isEmpty || mail.isEmpty))
             }
         }
         .navigationTitle(fiche ? "Bienvenue" : "Mon compte")
         .interactiveDismissDisabled(fiche)
+        .onAppear { if let q = qrRecu { qr = q; mode = .code } }
+        .alert("Déjà 2 appareils", isPresented: Binding(get: { avertissement != nil }, set: { if !$0 { avertissement = nil } })) {
+            Button("Annuler", role: .cancel) {}
+            Button("Continuer et tout bloquer", role: .destructive) { valider(continuer: true) }
+        } message: { Text(avertissement ?? "") }
+    }
+
+    private func valider(continuer: Bool = false) {
+        envoi = true; erreur = nil
+        Task {
+            do {
+                switch mode {
+                case .code: try await compte.connecter(qr: qr ?? "", continuer: continuer)
+                case .compte: try await compte.connecter(identifiant: identifiant.trimmingCharacters(in: .whitespaces), code: code.trimmingCharacters(in: .whitespaces), continuer: continuer)
+                case .nouveau: erreur = await compte.inscrire(nom: nom, mail: mail.trimmingCharacters(in: .whitespaces), telephone: telephone, date: date)
+                }
+                if erreur == nil { if mode == .nouveau { fiche = true } else { fermer(); termine() } }
+            } catch let a as Compte.Avertissement { avertissement = a.texte } catch { erreur = error.localizedDescription }
+            envoi = false
+        }
     }
 }
 
@@ -200,6 +270,22 @@ struct CompteView: View {
                 LabeledContent("Identifiant") { Text(compte.pseudo ?? "").font(.body.monospaced()).textSelection(.enabled) }
                 LabeledContent("Mot de passe") { Text(compte.code ?? "").font(.body.monospaced()).textSelection(.enabled) }
             } footer: { Text("Pour ouvrir ton photobooth sur un autre iPhone ou iPad.") }
+            Section {
+                if let i = compte.qr.isEmpty ? nil : Galerie.qr(compte.qr) {
+                    Image(uiImage: i).interpolation(.none).resizable().scaledToFit().frame(maxWidth: 220).padding(10).background(Color.white).cornerRadius(12).frame(maxWidth: .infinity)
+                        .accessibilityLabel("QR code de connexion")
+                } else { Text(compte.verrou ? compte.texteArret : "Il s'affiche ici dès que tu as Internet.").foregroundColor(.secondary) }
+                ForEach(Array(compte.appareils.enumerated()), id: \.offset) { _, t in
+                    LabeledContent(t.modele, value: "vu le " + Date(timeIntervalSince1970: t.vu / 1000).formatted(date: .abbreviated, time: .shortened))
+                }
+                AvisAppareils(nombre: compte.maxAppareils)
+            } header: { Text("Mon QR code · \(compte.appareils.count) appareil\(compte.appareils.count > 1 ? "s" : "") sur \(compte.maxAppareils)") } footer: { Text("Scanne-le avec ton 2e appareil, dans « Mon compte », « QR code ». Ne le donne à personne. Tu changes de téléphone ? Demande un nouveau QR code à 360 FWI.") }
+            Section {
+                NavigationLink { ContactView() } label: { LigneLegende("Contact et assistance", "lifepreserver", "Écris-nous si quelque chose ne va pas.") }
+                if let l = Marque.reglages.avis_ios, let u = URL(string: l), u.scheme == "https" {
+                    Link(destination: u) { LigneLegende("Noter l'application", "star", "Ton avis sur l'App Store nous aide beaucoup.") }
+                }
+            }
             Section {
                 TextField("Mon identifiant", text: $nouvelId).textInputAutocapitalization(.never).autocorrectionDisabled()
                 TextField("Mon mot de passe (6 caractères ou plus)", text: $nouveauCode).textInputAutocapitalization(.never).autocorrectionDisabled()

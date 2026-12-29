@@ -45,6 +45,7 @@ struct EvenementView: View {
     @State var connexion = false
     @State var dslrOuvert = false
     @State var accesDemande = false
+    @State var demo = false
     @State var choixPhoto: PhotosPickerItem?
     @State var videoImportee: URL?
     @State var chargementPhoto = false
@@ -93,6 +94,7 @@ struct EvenementView: View {
 
     var body: some View {
         List {
+            if let fin = Marque.finAcces() { Section { TempsRestant(fin: fin) } }
             if r.forfaitPhotos != nil && r.typesSeance.contains(.photo) {
                 Section { CompteurVue(dossier: evenement.dossier, forfait: r.forfaitPhotos) }
             }
@@ -118,6 +120,7 @@ struct EvenementView: View {
                 if !Marque.client {
                 LabeledContent("Musique", value: r.musique?.fichier ?? "aucune (vidéo muette)")
                 LabeledContent("Prise", value: String(format: "%g s", r.capture.dureeS))
+                LabeledContent("Temps avant la prise", value: String(format: "%g s", r.capture.compteAReboursS))
                 Text(r.resumeMontage)
                     .font(.footnote)
                     .foregroundColor(.secondary)
@@ -129,30 +132,34 @@ struct EvenementView: View {
                 }
             }
 
-            Section {
-                if Galerie.lienGalerie(evenement: evenement.dossier) != nil {
-                    Button {
-                        fenetre = .qr
-                    } label: {
-                        Label("QR code client", systemImage: "qrcode")
-                    }
+            // Demande de NicosS (28/12/2026) : la galerie de toute la soirée doit se voir du premier coup d'œil.
+            if let g = Galerie.lienGalerie(evenement: evenement.dossier), let u = URL(string: g) {
+                Section {
+                    Link(destination: u) { LigneLegende("Voir toutes les photos", "photo.stack", "Ouvre la page Internet avec tout ce qui a été pris pendant la soirée.") }
+                    Button { fenetre = .qr } label: { LigneLegende("QR code de la galerie", "qrcode", "À montrer ou à imprimer : les invités le scannent et retrouvent toutes les photos.") }
+                    ShareLink(item: u) { LigneLegende("Envoyer le lien aux invités", "square.and.arrow.up", "Par WhatsApp, SMS ou mail.") }
+                } header: {
+                    Text("Galerie de l'événement")
+                } footer: {
+                    Text(Marque.client ? "Toutes les photos de la soirée au même endroit : un seul lien, un seul QR code, pour tous les invités. La page s'ouvre dès la première photo envoyée." : "Photos, vidéos et livre d'or au même endroit : un seul lien, un seul QR code. La page s'ouvre dès le premier envoi.")
                 }
+            }
+
+            Section {
                 if r.typesSeance.contains(.photo) || !r.typesSeance.compactMap({ evenement.urlCadre(pour: $0) }).isEmpty {
                     Button {
                         fenetre = .cadre
                     } label: {
-                        Label(r.typesSeance.contains(.photo) ? "Aperçu des photos et cadres" : "Voir le cadre", systemImage: "photo.on.rectangle")
+                        LigneLegende(r.typesSeance.contains(.photo) ? "Aperçu des photos et cadres" : "Voir le cadre", "photo.on.rectangle", "Montre à quoi ressemblera le résultat, sans prendre de photo.")
                     }
                 }
-                Button { diaporama = true } label: { Label("Diaporama sur cet \(Appareil.nom)", systemImage: "play.rectangle") }
-                if let l = Galerie.lienDiaporama(evenement: evenement.dossier), let u = URL(string: l) {
-                    ShareLink(item: u) { Label("Diaporama sur une télé ou un ordinateur", systemImage: "tv") }
+                Button { diaporama = true } label: { LigneLegende("Diaporama sur cet \(Appareil.nom)", "play.rectangle", "Les photos défilent en grand ici, même sans Internet.") }
+                if Galerie.lienDiaporama(evenement: evenement.dossier) != nil {
+                    Button { fenetre = .tele } label: { LigneLegende("Diaporama sur une télé ou un ordinateur", "tv", "Donne un lien à ouvrir sur le grand écran : les photos y défilent toutes seules.") }
                 }
                 if acces.complet && (r.questions?.isEmpty == false || nbReponses > 0) {
-                    Button { fenetre = .reponses } label: { Label("Réponses au questionnaire (\(nbReponses))", systemImage: "list.bullet.clipboard") }
+                    Button { fenetre = .reponses } label: { LigneLegende("Réponses au questionnaire (\(nbReponses))", "list.bullet.clipboard", "Ce que les invités ont répondu ; tu peux l'envoyer en tableau.") }
                 }
-            } footer: {
-                Text(Marque.client ? "Un seul QR code pour toutes les photos de l'événement ; à montrer ou à envoyer (WhatsApp, SMS, mail…)." : "QR code client : un seul QR pour les photos, vidéos et livre d'or ; à montrer ou à envoyer (WhatsApp, SMS, mail…).")
             }
 
             Section {
@@ -194,25 +201,24 @@ struct EvenementView: View {
                 Button {
                     formulaire = FormulaireOuvert(mode: .modifier(evenement))
                 } label: {
-                    Label("Modifier (cadre, musique, nom…)", systemImage: "pencil")
+                    LigneLegende("Modifier (cadre, musique, nom…)", "pencil", Marque.client ? "Nom, date, cadre, format des photos, temps avant la prise." : "Nom, date, cadre, musique, format des photos, temps avant la prise.")
                 }
                 .disabled(cloture != nil)
                 Button {
                     formulaire = FormulaireOuvert(mode: .copie(evenement))
                 } label: {
-                    Label("Dupliquer cet événement", systemImage: "plus.square.on.square")
+                    LigneLegende("Dupliquer cet événement", "plus.square.on.square", "Crée un nouvel événement avec les mêmes réglages. Les photos ne sont pas copiées.")
                 }
                 }
                 if !Marque.client { Button {
                     journal = VideoFichier(url: Journal.copiePourEnvoi(evenement))
                 } label: {
-                    Label("Envoyer le journal (dépannage)", systemImage: "doc.text")
+                    LigneLegende("Envoyer le journal (dépannage)", "doc.text", "Un fichier texte qui aide à comprendre une panne.")
                 } }
             } header: {
                 Text("Gérer")
             } footer: {
-                Text(acces.complet ? "Dupliquer : un nouvel événement avec les mêmes réglages, cadre et musique ; tu changes seulement ce que tu veux."
-                                   : "Mode hôtesse : les réglages de l'événement ne se modifient pas ici.")
+                if !acces.complet { Text("Mode hôtesse : les réglages de l'événement ne se modifient pas ici.") }
             }
 
             if r.typesSeance.count > 1 {
@@ -300,6 +306,11 @@ struct EvenementView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .listRowInsets(EdgeInsets())
+                    if Marque.client && !Marque.ouvert() {
+                        Button { lancerDemo() } label: {
+                            LigneLegende("Essayer en démo, gratuitement", "sparkles", "Tout marche pour de vrai, mais la photo est petite et couverte de logos. Elle n'est pas gardée.")
+                        }
+                    }
                 }
             }
             .disabled(cloture != nil)   // événement clôturé : plus de nouvelles prises
@@ -385,7 +396,7 @@ struct EvenementView: View {
                         choixPhoto = nil
                         if let video {
                             videoImportee = video.url
-                            seanceOuverte = true
+                            ouvrirImportee()
                         }
                     }
                 } catch {
@@ -410,7 +421,7 @@ struct EvenementView: View {
                         do {
                             try data.write(to: f)
                             videoImportee = f
-                            seanceOuverte = true
+                            ouvrirImportee()
                         } catch {
                             erreur = "Photo illisible : \(error.localizedDescription)"
                         }
@@ -431,6 +442,8 @@ struct EvenementView: View {
                                 BlocQREtLien(titre: r.nom, lien: lien,
                                              message: "\(Marque.client ? "Vos photos" : "Vos photos, vidéos et livre d'or") \(Marque.signature) « \(r.nom) » : scannez le QR code ou ouvrez ce lien.")
                             }
+                        case .tele:
+                            if let l = Galerie.lienDiaporama(evenement: evenement.dossier) { DiaporamaTeleView(nom: r.nom, lien: l) }
                         case .reponses:
                             EmptyView()
                         case .cadre:
@@ -455,7 +468,7 @@ struct EvenementView: View {
                     }
                     .padding()
                 }
-                .navigationTitle(f == .qr ? "QR code client" : "Aperçu")
+                .navigationTitle(f == .qr ? "Galerie de l'événement" : f == .tele ? "Diaporama sur grand écran" : "Aperçu")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .navigationBarTrailing) {
@@ -473,7 +486,7 @@ struct EvenementView: View {
             EvenementsEnLigne.partage.verifierClotures()
         }) {
             SeanceView(evenement: evenement, type: type, source: sourceEffective, avant: avant,
-                       videoImportee: sourceEffective == .photo ? videoImportee : nil)
+                       videoImportee: sourceEffective == .photo ? videoImportee : nil, demo: demo)
                 .environmentObject(ble)
                 .environmentObject(wifi)
         }
@@ -552,8 +565,22 @@ struct EvenementView: View {
         }
     }
 
+    /// Photo choisie dans le téléphone : démo tant qu'aucune durée n'est en cours.
+    private func ouvrirImportee() {
+        demo = Marque.client && !Marque.ouvert()
+        if demo && !Marque.demoPossible() { accesDemande = true; return }
+        seanceOuverte = true
+    }
+
+    private func lancerDemo() {
+        guard Marque.demoPossible() else { accesDemande = true; return }
+        guard Marque.autorise(type) else { erreur = "« \(type.titre) » n'est pas disponible en ce moment."; return }
+        demo = true; seanceOuverte = true
+    }
+
     private func lancer() {
         guard Marque.ouvert() else { accesDemande = true; return }
+        demo = false
         guard Marque.autorise(type) else { erreur = "« \(type.titre) » n'est pas disponible en ce moment."; return }
         let maximum = Marque.reglages.photos_max
         if maximum > 0 && CompteurPhotos.utilisees(evenement.dossier) >= maximum { erreur = "Cet événement a atteint son maximum de \(maximum) photos."; return }
@@ -611,8 +638,8 @@ struct PartageFichier: UIViewControllerRepresentable {
     func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}
 }
 
-/// Fenêtre ouverte depuis l'événement (QR code client ou aperçu du cadre).
+/// Fenêtre ouverte depuis l'événement (QR code de la galerie ou aperçu du cadre).
 enum FenetreEvenement: String, Identifiable {
-    case qr, cadre, reponses
+    case qr, cadre, reponses, tele
     var id: String { rawValue }
 }

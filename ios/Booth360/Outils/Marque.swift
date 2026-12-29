@@ -24,6 +24,8 @@ enum Marque {
     struct Reglages: Codable, Equatable {
         var photo = true, boomerang = true, gif = true, filtres = true, impression = true
         var photos_max = 0, message = ""
+        /// Pages des stores, données par NicosS quand l'app est publiée.
+        var avis_ios: String?
     }
     static var reglages: Reglages {
         guard client, let d = UserDefaults.standard.data(forKey: "client.reglages") else { return Reglages() }
@@ -41,5 +43,10 @@ enum Marque {
 
     /// Version client : les séances demandent une durée en cours. Rempli par ClientApp.
     @MainActor static var ouvert: () -> Bool = { true }
+    /// Version client sans durée en cours : essai en démo, puis écran du résultat de démo (fichier, recommencer, fermer).
+    @MainActor static var demoPossible: () -> Bool = { false }
+    @MainActor static var ecranDemo: (URL, (() -> Void)?, @escaping () -> Void) -> AnyView = { _, _, _ in AnyView(EmptyView()) }
+    /// Fin de l'accès en cours, affichée dans l'événement (nil : pas de durée à compter).
+    @MainActor static var finAcces: () -> Date? = { nil }
     @MainActor static var ecranAcces: () -> AnyView = { AnyView(EmptyView()) }
 }

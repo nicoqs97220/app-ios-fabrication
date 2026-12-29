@@ -11,6 +11,8 @@ struct SeanceView: View {
     let source: SourcePrise
     var avant = false
     let videoImportee: URL?
+    /// Essai sans durée en cours : petite photo pleine de logos, rien n'est gardé.
+    var demo = false
 
     @StateObject var seance = Seance()
     @StateObject var camera = CameraIPhone()
@@ -59,7 +61,7 @@ struct SeanceView: View {
         .task(id: Lancement(essai: essai, pret: !choixDemande || style != nil)) {
             guard !choixDemande || style != nil else { return }
             await seance.executer(evenement: evenement, type: type, source: source, avant: avant, ble: ble, wifi: wifi,
-                                  camera: camera, cameraPhoto: cameraPhoto, videoImportee: videoImportee, style: type == .photo ? styleActuel : nil)
+                                  camera: camera, cameraPhoto: cameraPhoto, videoImportee: videoImportee, style: type == .photo ? styleActuel : nil, demo: demo)
         }
         .onDisappear {
             Mouchard.seanceFinie()
@@ -98,6 +100,13 @@ struct SeanceView: View {
                 ProgressView().tint(.white)
                 Text(texte).font(.title3).foregroundColor(.white).shadow(radius: 6)
             }
+        case .annonce:
+            VStack(spacing: 14) {
+                Text("Préparez-vous !").font(.system(size: 54, weight: .heavy, design: .rounded))
+                Text("Si vous n'êtes pas sur la photo, écartez-vous.").font(.title2.bold())
+            }
+            .multilineTextAlignment(.center).foregroundColor(.white).shadow(radius: 8)
+            .padding(24).background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 28)).padding(20)
         case .compte(let n):
             VStack(spacing: 8) {
                 if let pose = seance.poseTexte {
@@ -150,7 +159,9 @@ struct SeanceView: View {
                 Text(type == .photo ? "Préparation de la photo…" : "Montage… \(Int(p * 100)) %").font(.title3)
             }
         case .termine:
-            if let r = seance.resultat, !questions.isEmpty, repondu != r.video {
+            if let r = seance.resultat, demo {
+                Marque.ecranDemo(r.video, source == .photo ? nil : { style = nil; essai += 1 }) { fermer() }
+            } else if let r = seance.resultat, !questions.isEmpty, repondu != r.video {
                 QuestionnaireView(questions: questions, fichier: r.video.lastPathComponent, dossier: evenement.dossier) { repondu = r.video }
             } else if let r = seance.resultat {
                 ResultatView(video: r.video,

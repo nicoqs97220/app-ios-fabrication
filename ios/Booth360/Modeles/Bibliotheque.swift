@@ -104,7 +104,7 @@ final class Bibliotheque: ObservableObject {
     /// `copieDe` : événement dont on reprend tous les réglages (montage, cadrage, fondus…).
     func creer(nom: String, date: Date, cadre: Data?, extensionCadre: String, musique: URL?, debutMusique: Double = 0,
                dureeCapture: Double, types: [TypeSeance] = [.video360], cadresTypes: [TypeSeance: Data] = [:],
-               photo: ReglagesPhoto = ReglagesPhoto(),
+               photo: ReglagesPhoto = ReglagesPhoto(), decompte: Double? = nil, annonce: Bool? = nil,
                copieDe: EvenementLocal? = nil) throws -> EvenementLocal {
         var r = copieDe?.reglages ?? Evenement()
         r.cadre = nil
@@ -113,6 +113,8 @@ final class Bibliotheque: ObservableObject {
         r.nom = nom.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Événement" : nom
         r.date = Evenement.formatDate.string(from: date)
         r.capture.dureeS = dureeCapture
+        if let decompte { r.capture.compteAReboursS = decompte }
+        if let annonce { r.capture.annonce = annonce }
         r.reference = Self.nouvelleReference(date: r.date, existantes: referencesConnues())
         r.galerieId = r.reference
         r.creeLe = ISO8601DateFormatter().string(from: Date())
@@ -155,7 +157,7 @@ final class Bibliotheque: ObservableObject {
     func mettreAJour(_ e: EvenementLocal, nom: String, date: Date, cadre: Data?, extensionCadre: String,
                      musique: URL?, debutMusique: Double, dureeCapture: Double,
                      types: [TypeSeance]? = nil, cadresTypes: [TypeSeance: Data]? = nil,
-                     photo: ReglagesPhoto? = nil) throws -> EvenementLocal {
+                     photo: ReglagesPhoto? = nil, decompte: Double? = nil, annonce: Bool? = nil) throws -> EvenementLocal {
         var r = e.reglages
         let avant = r
         if let types { r.types = (types.isEmpty ? [.video360] : types).map(\.rawValue) }
@@ -166,6 +168,8 @@ final class Bibliotheque: ObservableObject {
         r.nom = nom.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? r.nom : nom
         r.date = Evenement.formatDate.string(from: date)
         r.capture.dureeS = dureeCapture
+        if let decompte { r.capture.compteAReboursS = decompte }
+        if let annonce { r.capture.annonce = annonce }
         let fm = FileManager.default
         let ancienCadre = e.urlCadre.flatMap { try? Data(contentsOf: $0) }
         // Cadre

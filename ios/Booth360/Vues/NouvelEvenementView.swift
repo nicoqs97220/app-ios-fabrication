@@ -48,6 +48,8 @@ struct NouvelEvenementView: View {
     @State var imageCadre: PhotosPickerItem?
     @State var chargementCadre = false
     @State var dureeCapture = 9.0
+    @State var decompte = 5.0
+    @State var annonce = true
     @State var erreur: String?
     @State var messageFinal: String?
     /// Types de séance cochés (décision de NicosS, 15/12/2026) et cadre propre à chacun.
@@ -142,6 +144,17 @@ struct NouvelEvenementView: View {
                 } footer: {
                     Text("Montage : 3 s normal, 3 s ralenti ×4, la suite normal, puis tout à l'envers.")
                 }
+                }
+                Section {
+                    Picker("Temps avant la prise", selection: $decompte) {
+                        ForEach(ReglagesCapture.decomptes, id: \.self) { Text(String(format: "%g s", $0)).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    Toggle("Afficher « Préparez-vous ! »", isOn: $annonce)
+                } header: {
+                    Text("Temps avant la prise")
+                } footer: {
+                    Text("Décompte affiché après « Lancer », pour laisser les invités se placer. « Préparez-vous ! » s'affiche 3 secondes avant, et demande à ceux qui ne sont pas sur la photo de s'écarter.")
                 }
                 SectionQuestions(questions: $photo.questions)
                 if let erreur {
@@ -328,6 +341,8 @@ struct NouvelEvenementView: View {
         nom = enModification ? r.nom : "\(r.nom) (copie)"
         date = enModification ? (r.dateEvenement ?? Date()) : Date()
         dureeCapture = min(15, max(4, r.capture.dureeS))
+        decompte = ReglagesCapture.decomptes.min { abs($0 - r.capture.compteAReboursS) < abs($1 - r.capture.compteAReboursS) } ?? 5
+        annonce = r.capture.annonce
         types = Set(r.typesSeance)
         photo = ReglagesPhoto(e)
         for (cle, nomFichier) in r.cadres ?? [:] {
@@ -358,7 +373,7 @@ struct NouvelEvenementView: View {
             do {
                 _ = try bibliotheque.mettreAJour(existant, nom: nom, date: date, cadre: cadre, extensionCadre: extensionCadre,
                                                  musique: musique, debutMusique: debutMusique, dureeCapture: dureeCapture,
-                                                 types: typesOrdonnes, cadresTypes: cadresTypes, photo: photo)
+                                                 types: typesOrdonnes, cadresTypes: cadresTypes, photo: photo, decompte: decompte, annonce: annonce)
                 if Evenement.formatDate.string(from: date) != existant.reglages.date {
                     if !Marque.client { ExpirationApp.programmerRappel(nom: nom, date: date) }
                 }
@@ -372,7 +387,7 @@ struct NouvelEvenementView: View {
             let e = try bibliotheque.creer(nom: nom, date: date, cadre: cadre, extensionCadre: extensionCadre,
                                            musique: musique, debutMusique: debutMusique,
                                            dureeCapture: dureeCapture, types: typesOrdonnes, cadresTypes: cadresTypes,
-                                           photo: photo,
+                                           photo: photo, decompte: decompte, annonce: annonce,
                                            copieDe: source)
             if Marque.client { fermer(); return }
             ExpirationApp.programmerRappel(nom: e.reglages.nom, date: date)

@@ -47,10 +47,10 @@ final class Essai {
         return (d?.features(in: blanc).first as? CIQRCodeFeature)?.messageString
     }
 
-    private func seance(_ e: EvenementLocal, _ type: TypeSeance, _ source: URL) async -> URL? {
+    private func seance(_ e: EvenementLocal, _ type: TypeSeance, _ source: URL, demo: Bool = false) async -> URL? {
         let s = Seance()
         await s.executer(evenement: e, type: type, source: .photo, ble: GoProBLE(), wifi: GoProWiFi(), camera: CameraIPhone(),
-                         cameraPhoto: CameraPhoto(), videoImportee: source)
+                         cameraPhoto: CameraPhoto(), videoImportee: source, demo: demo)
         if case .erreur(let m) = s.etape { note(false, "\(type.titre) : \(m)") }
         for a in s.resultat?.avertissements ?? [] { note(true, "\(type.titre), remarque : \(a)") }
         return s.resultat?.video
@@ -95,6 +95,15 @@ final class Essai {
             note(i.map { Int($0.size.width * $0.scale) == f.largeur && Int($0.size.height * $0.scale) == f.hauteur } ?? false,
                  "\(f.rawValue) : photo finale \(Int(i?.size.width ?? 0))×\(Int(i?.size.height ?? 0)), attendu \(f.largeur)×\(f.hauteur)")
             copier(u, "final-\(f.rawValue)")
+            if f == .bandelette3 || f == .ecran {
+                // Démo : petite, couverte de logos, rien dans l'événement.
+                let avant = biblio.sorties(de: e).count
+                if let v = await seance(e, .photo, tmp, demo: true) {
+                    let j = UIImage(contentsOfFile: v.path)
+                    note(j.map { max($0.size.width, $0.size.height) <= 480 } ?? false && biblio.sorties(de: e).count == avant && !v.path.hasPrefix(e.dossier.path), "\(f.rawValue) : démo petite et pas gardée")
+                    copier(v, "demo-\(f.rawValue)")
+                } else { note(false, "\(f.rawValue) : démo") }
+            }
             await verifierEnvoi(u, f.rawValue)
             if let feuille = Impression.feuille(u) {
                 note(feuille.size.height >= feuille.size.width, "\(f.rawValue) : feuille à imprimer \(Int(feuille.size.width))×\(Int(feuille.size.height))")
@@ -151,11 +160,12 @@ final class Essai {
             c.cgContext.stroke(CGRect(x: 30, y: 30, width: 1020, height: 1860), width: 60)
             ("CADRE D'ESSAI" as NSString).draw(at: CGPoint(x: 260, y: 1700), withAttributes: [.font: UIFont.boldSystemFont(ofSize: 70), .foregroundColor: UIColor.white])
         }.pngData()
-        for (type, duree) in [(TypeSeance.video360, 9.0), (.boomerang, 2.0), (.gif, 2.0)] {
+        for (type, duree) in [(TypeSeance.video360, 9.0), (.boomerang, Evenement.dureePriseCourte(.boomerang)), (.gif, Evenement.dureePriseCourte(.gif))] {
             let film = FileManager.default.temporaryDirectory.appendingPathComponent("essai-\(type.rawValue).mov")
             try await filmer(film, duree)
             let e = try biblio.creer(nom: "Essai \(type.rawValue)", date: Date(), cadre: cadre, extensionCadre: "png", musique: nil,
-                                     dureeCapture: 9, types: [type])
+                                     dureeCapture: 9, types: [type], decompte: 10)
+            note(biblio.evenement(id: e.id)?.reglages.capture.compteAReboursS == 10, "\(type.rawValue) : temps avant la prise gardé")
             guard let u = await seance(e, type, film) else { note(false, "\(type.rawValue) : pas de fichier final"); continue }
             copier(u, "final-\(type.rawValue)")
             if type != .gif {
@@ -169,6 +179,15 @@ final class Essai {
                 }
             }
             await verifierEnvoi(u, type.rawValue)
+            if type != .video360 {
+                try await filmer(film, duree)
+                let avant = biblio.sorties(de: e).count
+                if let v = await seance(e, type, film, demo: true) {
+                    note(biblio.sorties(de: e).count == avant && !v.path.hasPrefix(e.dossier.path), "\(type.rawValue) : démo pas gardée")
+                    copier(v, "demo-\(type.rawValue)")
+                    if let d = await FiligraneDemo.image(v) { try? d.write(to: sortie.appendingPathComponent("demo-image-\(type.rawValue).jpg")) } else { note(false, "\(type.rawValue) : image de démo") }
+                } else { note(false, "\(type.rawValue) : démo") }
+            }
         }
     }
 

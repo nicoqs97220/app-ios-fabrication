@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        partie: [photos]
+        partie: [photos, videos, doigt]
         genre: [iPhone]
         mac: [macos-15-intel]
     runs-on: ${{ matrix.mac }}

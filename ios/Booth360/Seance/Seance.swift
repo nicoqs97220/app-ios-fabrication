@@ -24,6 +24,8 @@ enum SourcePrise: String, CaseIterable, Identifiable {
 final class Seance: ObservableObject {
     enum Etape: Equatable {
         case preparation(String)
+        /// Avant le décompte : les invités se placent, les autres sortent du cadre.
+        case annonce
         case compte(Int)
         case enregistrement(Int)
         case declenchement
@@ -52,7 +54,7 @@ final class Seance: ObservableObject {
     }
 
     func executer(evenement: EvenementLocal, type: TypeSeance = .video360, source: SourcePrise, avant: Bool = false,
-                  ble: GoProBLE, wifi: GoProWiFi, camera: CameraIPhone, cameraPhoto: CameraPhoto, videoImportee: URL?, style: StylePhoto? = nil) async {
+                  ble: GoProBLE, wifi: GoProWiFi, camera: CameraIPhone, cameraPhoto: CameraPhoto, videoImportee: URL?, style: StylePhoto? = nil, demo: Bool = false) async {
         await MainActor.run {
             self.resultat = nil
             self.poses = []
@@ -71,9 +73,9 @@ final class Seance: ObservableObject {
         do {
             let res: ResultatMontage
             if type == .photo {
-                res = try await seancePhoto(evenement: evenement, style: style ?? evenement.stylePhoto, source: source, avant: avant, cameraPhoto: cameraPhoto, importee: videoImportee)
+                res = try await seancePhoto(evenement: evenement, style: style ?? evenement.stylePhoto, source: source, avant: avant, cameraPhoto: cameraPhoto, importee: videoImportee, demo: demo)
             } else {
-                let duree = type == .video360 ? max(1, evenement.reglages.capture.dureeS) : Evenement.dureePriseCourte
+                let duree = type == .video360 ? max(1, evenement.reglages.capture.dureeS) : Evenement.dureePriseCourte(type)
                 let prise: URL
                 switch source {
                 case .photo:
@@ -87,6 +89,7 @@ final class Seance: ObservableObject {
                     throw ErreurMontage.message("L'appareil photo fait seulement les photos.")
                 }
                 Mouchard.note("Prise reçue : \(((try? prise.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) / 1_048_576) Mo")
+                defer { if demo { try? FileManager.default.removeItem(at: prise) } }   // une démo ne laisse aucune image d'origine
                 await maj(.montage(0))
                 let montage = Montage360(evenement: evenement.reglages.pourSeance(type), dossier: evenement.dossier)
                 var dernierPalier = -1
@@ -103,12 +106,15 @@ final class Seance: ObservableObject {
                         try? FileManager.default.removeItem(at: temp.deletingPathExtension().appendingPathExtension("jpg"))
                     }
                     let r = try await montage.monter(source: prise, sortie: temp, progression: avancer)
-                    let gif = evenement.prochaineSortie(type: .gif)
+                    if demo { try await FiligraneDemo.video(temp) }
+                    let gif = demo ? Self.fichierDemo("gif") : evenement.prochaineSortie(type: .gif)
                     try await GifDepuisVideo.creer(video: temp, vers: gif)
                     res = ResultatMontage(video: gif, vignette: nil, imagesAller: r.imagesAller, duree: r.duree,
                                           avertissements: r.avertissements, chrono: r.chrono)
                 } else {
-                    res = try await montage.monter(source: prise, sortie: evenement.prochaineSortie(type: type), progression: avancer)
+                    let sortie = demo ? Self.fichierDemo("mp4") : evenement.prochaineSortie(type: type)
+                    res = try await montage.monter(source: prise, sortie: sortie, progression: avancer)
+                    if demo { try await FiligraneDemo.video(sortie) }
                 }
             }
             Mouchard.note("Montage fini : \(res.video.lastPathComponent)")
@@ -117,6 +123,7 @@ final class Seance: ObservableObject {
                 self.resultat = res
                 Mouchard.note("Écran du résultat demandé")
                 self.etape = .termine
+                if demo { return }
                 EnvoisEnAttente.partage.relancer()
                 if type == .photo && Impression.partage.automatique { Impression.partage.imprimer(res.video) }
                 Mouchard.note("Envoi relancé")
@@ -129,12 +136,16 @@ final class Seance: ObservableObject {
         }
     }
 
+    private static func fichierDemo(_ e: String) -> URL { FileManager.default.temporaryDirectory.appendingPathComponent("demo-\(UUID().uuidString).\(e)") }
+
     // MARK: - Photo
 
     private func seancePhoto(evenement: EvenementLocal, style: StylePhoto, source: SourcePrise, avant: Bool,
-                             cameraPhoto: CameraPhoto, importee: URL?) async throws -> ResultatMontage {
+                             cameraPhoto: CameraPhoto, importee: URL?, demo: Bool = false) async throws -> ResultatMontage {
         let t0 = Date()
+        var style = style
         let format = style.format
+        if demo { style.decor.texte = FiligraneDemo.texte; style.decor.sousTexte = "" }
         var photos: [Data] = []
         if source == .photo {
             // Photothèque : la même photo remplit chaque emplacement de la bandelette.
@@ -160,7 +171,7 @@ final class Seance: ObservableObject {
                 await maj(.declenchement)
                 let d = try await cameraPhoto.prendre()
                 photos.append(d)
-                try? d.write(to: evenement.nouvellePrise(extension: "jpg"))   // photo brute gardée, comme les prises vidéo
+                if !demo { try? d.write(to: evenement.nouvellePrise(extension: "jpg")) }   // photo brute gardée, comme les prises vidéo
                 await montrer(d, numero: i, style: style)
             }
             await MainActor.run {
@@ -169,10 +180,12 @@ final class Seance: ObservableObject {
             }
         }
         await maj(.montage(0.5))
-        let sortie = evenement.prochaineSortie(type: .photo)
-        let lot = photos
+        let sortie = demo ? Self.fichierDemo("jpg") : evenement.prochaineSortie(type: .photo)
+        let lot = photos, final = style
         let remarques = try await Task.detached(priority: .userInitiated) {
-            try MontagePhoto.composer(photos: lot, style: style, vers: sortie)
+            let l = try MontagePhoto.composer(photos: lot, style: final, vers: sortie)
+            if demo { try FiligraneDemo.photo(sortie) }
+            return l
         }.value
         return ResultatMontage(video: sortie, vignette: nil, imagesAller: 1, duree: 0, avertissements: remarques,
                                chrono: Date().timeIntervalSince(t0))
@@ -279,6 +292,10 @@ final class Seance: ObservableObject {
 
     private func compteARebours(_ evenement: EvenementLocal, derniereSeconde: (() async -> Void)? = nil) async throws {
         let n = Int(evenement.reglages.capture.compteAReboursS.rounded())
+        if evenement.reglages.capture.annonce {
+            await maj(.annonce)
+            try await Task.sleep(nanoseconds: 3_000_000_000)
+        }
         guard n > 0 else { return }
         for i in stride(from: n, through: 1, by: -1) {
             await maj(.compte(i))

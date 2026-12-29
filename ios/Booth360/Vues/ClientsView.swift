@@ -17,6 +17,11 @@ final class ClientsPerso: ObservableObject {
         struct Probleme: Decodable { let texte: String; let le: Double }
         let reference: String; let identifiant: String; let pseudo: String; let nom: String; let mail: String; let telephone: String; let date_fete: String; let etat: String; let fin: Double
         let offert_jusqua: Double; let coupe: Bool; let code: String?; let note: String; let achats: [Achat]; let fetes: [Fete]; let problemes: [Probleme]; let attente: Int; let vu: Double
+        struct Telephone: Decodable, Identifiable { let id: String; let modele: String; let vu: Double }
+        struct Acces: Decodable { let le: Double; let modele: String; let moyen: String; let resultat: String }
+        struct Message: Decodable { let texte: String; let le: Double }
+        let qr: String?; let qr_actif: Bool?; let verrou_le: Double?; let verrou_modele: String?; let max_appareils: Int?
+        let telephones: [Telephone]?; let acces: [Acces]?; let messages: [Message]?
     }
 
     @Published private(set) var liste: [Resume] = []
@@ -28,6 +33,7 @@ final class ClientsPerso: ObservableObject {
         case "reserve": return ("Payé, pas démarré", .blue)
         case "termine": return ("Terminé", .secondary)
         case "coupe": return ("Coupé", .red)
+        case "verrou": return ("Bloqué : plus de 2 appareils", .red)
         case "supprime": return ("Compte supprimé", .secondary)
         default: return ("Compte créé, pas de forfait", .orange)
         }
@@ -119,6 +125,7 @@ struct FicheClientView: View {
                     Button("Envoyer au client") { partage = ElementsPartage(elements: ["Mon Photobooth Perso, by 360 FWI\nIdentifiant : \(f.pseudo)\nMot de passe : \(f.code ?? "")"]) }
                     Button("Donner un nouveau mot de passe") { question = ("Nouveau mot de passe ? L'ancien ne marchera plus et le client devra se reconnecter.", ["nouveau_code": true]) }
                 }
+                SectionQRClient(f: f, question: $question, partage: $partage)
                 Section("Achats") {
                     if f.achats.isEmpty { Text("Aucun achat.").foregroundColor(.secondary) }
                     ForEach(f.achats) { a in
@@ -158,6 +165,63 @@ struct FicheClientView: View {
         .confirmationDialog(question?.titre ?? "", isPresented: Binding(get: { question != nil }, set: { if !$0 { question = nil } }), titleVisibility: .visible) {
             Button("Oui") { let c = question?.corps ?? [:]; question = nil; Task { await lire(c) } }
             Button("Non", role: .cancel) { question = nil }
+        }
+    }
+}
+
+/// QR de connexion, appareils du client, blocage et messages (décisions de NicosS, 28/12/2026).
+private struct SectionQRClient: View {
+    let f: ClientsPerso.Fiche
+    @Binding var question: (titre: String, corps: [String: Any])?
+    @Binding var partage: ElementsPartage?
+
+    var body: some View {
+        Section {
+            if let v = f.verrou_le, v > 0 {
+                Label("Bloqué le \(jour(v)) : un 3e appareil (\(f.verrou_modele ?? "")) a essayé de se connecter.", systemImage: "lock.fill").foregroundColor(.red)
+                Button("Débloquer le compte") { question = ("Débloquer ? Les 2 appareils d'avant remarchent, le 3e reste refusé.", ["debloquer": true]) }.font(.headline)
+            }
+            if let q = f.qr, !q.isEmpty {
+                if let i = Galerie.qr(q) {
+                    Image(uiImage: i).interpolation(.none).resizable().scaledToFit().frame(maxWidth: 200).padding(8).background(Color.white).cornerRadius(8).frame(maxWidth: .infinity)
+                }
+                Button("Envoyer le QR au client") {
+                    let carte = ImageQR.carte(lien: q, titre: "Mon Photobooth Perso", sousTitre: "2 appareils au maximum")
+                    partage = ElementsPartage(elements: ImageQR.elements(carte, "Mon Photobooth Perso : scanne ce QR code dans l'application, ou ouvre ce lien sur ton téléphone. 2 appareils au maximum : avec un 3e, tous les appareils sont bloqués.\n\(q)"))
+                }
+                Button("Désactiver ce QR", role: .destructive) { question = ("Désactiver ce QR ? Plus personne ne peut se connecter avec. Les appareils déjà connectés continuent.", ["qr_actif": false]) }
+            } else {
+                Label("QR désactivé", systemImage: "qrcode").foregroundColor(.red)
+                Button("Réactiver ce QR") { question = ("Réactiver ce QR ?", ["qr_actif": true]) }
+            }
+            Button("Nouveau QR (changement de téléphone)") { question = ("Donner un nouveau QR ? L'ancien ne marche plus et ses appareils sont retirés : il devra scanner le nouveau.", ["nouveau_qr": true]) }
+        } header: { Text("QR code de connexion") } footer: { Text("2 appareils au maximum. Si un 3e continue malgré l'avertissement, tous les appareils sont bloqués.") }
+        Section("Ses appareils (\(f.telephones?.count ?? 0) sur \(f.max_appareils ?? 2))") {
+            if (f.telephones ?? []).isEmpty { Text("Aucun appareil connecté.").foregroundColor(.secondary) }
+            ForEach(f.telephones ?? []) { t in
+                HStack {
+                    VStack(alignment: .leading) { Text(t.modele); Text("Vu : \(jour(t.vu))").font(.caption).foregroundColor(.secondary) }
+                    Spacer()
+                    Button("Retirer", role: .destructive) { question = ("Retirer cet appareil ? Il devra se reconnecter, et sa place se libère.", ["retirer_appareil": t.id]) }.buttonStyle(.borderless)
+                }
+            }
+            if let l = f.acces, !l.isEmpty {
+                DisclosureGroup("Utilisation du QR et des connexions") {
+                    ForEach(Array(l.enumerated()), id: \.offset) { _, a in
+                        VStack(alignment: .leading) {
+                            Text(a.resultat).foregroundColor(a.resultat.contains("refusé") || a.resultat.contains("prévenu") ? .red : .primary)
+                            Text("\(jour(a.le)) · \(a.modele) · \(a.moyen)").font(.caption).foregroundColor(.secondary)
+                        }
+                    }
+                }
+            }
+        }
+        if let m = f.messages, !m.isEmpty {
+            Section("Ses messages") {
+                ForEach(Array(m.enumerated()), id: \.offset) { _, x in
+                    VStack(alignment: .leading) { Text(x.texte).textSelection(.enabled); Text(jour(x.le)).font(.caption).foregroundColor(.secondary) }
+                }
+            }
         }
     }
 }

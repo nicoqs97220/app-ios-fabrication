@@ -10,12 +10,15 @@ struct ClientApp: App {
 
     init() {
         Marque.ouvert = { Passes.partage.ouvert }
+        Marque.finAcces = { Passes.partage.fin.flatMap { $0.timeIntervalSince1970 > 4_099_000_000 ? nil : $0 } }
+        Marque.demoPossible = { Compte.partage.inscrit && !Compte.partage.coupe && Compte.partage.demos < Compte.demosMax }
+        Marque.ecranDemo = { u, r, f in AnyView(DemoView(fichier: u, recommencer: r, fermer: f)) }
         Marque.ecranAcces = { AnyView(NavigationStack { PassesView() }) }
     }
 
     var body: some Scene {
         WindowGroup {
-            AccueilClientView()
+            depart
                 .environmentObject(bibliotheque)
                 .environmentObject(ble)
                 .environmentObject(wifi)
@@ -38,6 +41,49 @@ struct ClientApp: App {
     }
 }
 
+extension ClientApp {
+    /// Essais automatiques seulement (jamais dans l'app installée) : ouvre directement un écran.
+    @ViewBuilder var depart: some View {
+        #if DEBUG
+        switch ProcessInfo.processInfo.environment["ECRAN"] {
+        case "qr": NavigationStack { InscriptionView(qrRecu: "abcdef.abcdefghjkmnpqrstuvwxyz2") }
+        case "compte": NavigationStack { CompteView() }
+        case "contact": NavigationStack { ContactView() }
+        case "temps": List { TempsRestant(fin: Date().addingTimeInterval(5 * 3600 + 900)); TempsRestant(fin: Date().addingTimeInterval(1500)); TempsRestant(fin: Date().addingTimeInterval(3 * 86400 + 7300)); TempsRestant(fin: Date().addingTimeInterval(-60)) }
+        case "tele": ScrollView { DiaporamaTeleView(nom: "Mariage Julie & Marc", lien: "https://exemple.fr/d/essai").padding() }
+        case "evenement": NavigationStack { EssaiEvenement() }
+        case "demo": EssaiDemo().preferredColorScheme(.dark)
+        default: AccueilClientView()
+        }
+        #else
+        AccueilClientView()
+        #endif
+    }
+}
+
+#if DEBUG
+private struct EssaiEvenement: View {
+    @EnvironmentObject var b: Bibliotheque
+    @State private var e: EvenementLocal?
+    var body: some View {
+        Group { if let e { EvenementView(depart: e) } else { ProgressView() } }
+            .onAppear { e = b.evenements.first ?? (try? b.creer(nom: "Mariage Julie & Marc", date: Date(), cadre: nil, extensionCadre: "png", musique: nil, dureeCapture: 9, types: [.photo, .boomerang], decompte: 10)) }
+    }
+}
+private struct EssaiDemo: View {
+    @State private var u: URL?
+    var body: some View {
+        Group { if let u { DemoView(fichier: u, recommencer: {}, fermer: {}) } else { ProgressView() } }
+            .task {
+                let f = FileManager.default.temporaryDirectory.appendingPathComponent("demo-essai.jpg")
+                guard let c = MontagePhoto.exemple(0, CGSize(width: 1200, height: 1600)) else { return }
+                try? UIImage(cgImage: c).jpegData(compressionQuality: 0.9)?.write(to: f)
+                try? FiligraneDemo.photo(f); u = f
+            }
+    }
+}
+#endif
+
 struct AccueilClientView: View {
     @EnvironmentObject var bibliotheque: Bibliotheque
     @ObservedObject var passes = Passes.partage
@@ -48,6 +94,8 @@ struct AccueilClientView: View {
     @State private var ensuite: (() -> Void)?
     @State private var acces = false
     @State private var aSupprimer: EvenementLocal?
+    @State private var qrRecu: String?
+    @State private var contact = false
 
     /// Un compte est demandé une seule fois, avant le premier événement ou la première durée.
     private func avecCompte(_ f: @escaping () -> Void) {
@@ -58,19 +106,15 @@ struct AccueilClientView: View {
         NavigationStack {
             List {
                 Section {
-                    VStack(spacing: 4) {
-                        Text("Mon Photobooth Perso").font(.largeTitle.bold()).multilineTextAlignment(.center).minimumScaleFactor(0.7)
-                        Text("by 360 FWI").font(.subheadline).foregroundColor(.secondary)
-                    }
-                    .frame(maxWidth: .infinity).padding(.vertical, 10)
+                    EnTeteLogo().listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
                 }
                 if !compte.message.isEmpty { Section { Label(compte.message, systemImage: "info.circle.fill") } }
                 Section {
                     Button { avecCompte { acces = true } } label: {
                         if compte.coupe {
-                            Label("Accès arrêté : contacte 360 FWI", systemImage: "exclamationmark.triangle.fill").foregroundColor(.red)
+                            Label(compte.texteArret, systemImage: "exclamationmark.triangle.fill").foregroundColor(.red)
                         } else if let fin = passes.fin {
-                            Label(fin.timeIntervalSince1970 > 4_099_000_000 ? "Accès ouvert" : "Accès ouvert jusqu'au \(fin.formatted(date: .abbreviated, time: .shortened))", systemImage: "checkmark.seal.fill").foregroundColor(.green)
+                            if fin.timeIntervalSince1970 > 4_099_000_000 { Label("Accès ouvert", systemImage: "checkmark.seal.fill").foregroundColor(.green) } else { TempsRestant(fin: fin) }
                         } else if !passes.reserve.isEmpty {
                             Label("Une durée t'attend : touche pour la démarrer", systemImage: "play.circle.fill")
                         } else {
@@ -89,7 +133,19 @@ struct AccueilClientView: View {
                         .swipeActions { Button(role: .destructive) { aSupprimer = e } label: { Label("Supprimer", systemImage: "trash") } }
                     }
                 }
+                Section {
+                    Button { contact = true } label: { LigneLegende("Contact et assistance", "lifepreserver", "Une question, un souci ? Écris à 360 FWI.") }
+                    if let l = Marque.reglages.avis_ios, let u = URL(string: l), u.scheme == "https" {
+                        Link(destination: u) { LigneLegende("Noter l'application", "star", "Ton avis sur l'App Store nous aide beaucoup.") }
+                    }
+                }
             }
+            .modifier(FondLogo())
+            .onOpenURL { u in
+                guard let c = Compte.codeQR(u.absoluteString), compte.deconnecte || !compte.inscrit || !c.hasPrefix((compte.identifiant ?? "?") + ".") else { return }
+                qrRecu = c; inscription = true
+            }
+            .sheet(isPresented: $contact) { NavigationStack { ContactView().toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { contact = false } } } } }
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button { if compte.inscrit && !compte.deconnecte { fiche = true } else { inscription = true } } label: { Label("Mon compte", systemImage: "person.crop.circle") }
@@ -100,8 +156,8 @@ struct AccueilClientView: View {
             }
             .onAppear { bibliotheque.recharger() }
             .refreshable { await passes.relire() }
-            .sheet(isPresented: $inscription, onDismiss: { if compte.inscrit && !compte.deconnecte { let f = ensuite; ensuite = nil; DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { f?() } } else { ensuite = nil } }) {
-                NavigationStack { InscriptionView().toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { inscription = false } } } }
+            .sheet(isPresented: $inscription, onDismiss: { qrRecu = nil; if compte.inscrit && !compte.deconnecte { let f = ensuite; ensuite = nil; DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { f?() } } else { ensuite = nil } }) {
+                NavigationStack { InscriptionView(qrRecu: qrRecu).toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { inscription = false } } } }
             }
             .sheet(isPresented: $fiche) { NavigationStack { CompteView().toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { fiche = false } } } } }
             .sheet(isPresented: $nouveau) { NouvelEvenementView().environmentObject(bibliotheque) }

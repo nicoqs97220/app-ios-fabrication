@@ -237,12 +237,17 @@ struct ReglagesCapture: Codable, Equatable {
     var dureeS: Double = 9.0
     var fpsConseille: Double = 240
     var compteAReboursS: Double = 3
+    /// « Préparez-vous ! » affiché 3 s avant le décompte.
+    var annonce = true
     var remarque: String?
+    /// Temps laissé aux invités avant la prise, au choix dans l'événement.
+    static let decomptes: [Double] = [3, 5, 10, 15]
 
     enum CodingKeys: String, CodingKey {
         case dureeS = "duree_s"
         case fpsConseille = "fps_conseille"
         case compteAReboursS = "compte_a_rebours_s"
+        case annonce
         case remarque
     }
 
@@ -253,6 +258,7 @@ struct ReglagesCapture: Codable, Equatable {
         dureeS = try c.decodeIfPresent(Double.self, forKey: .dureeS) ?? 9.0
         fpsConseille = try c.decodeIfPresent(Double.self, forKey: .fpsConseille) ?? 240
         compteAReboursS = try c.decodeIfPresent(Double.self, forKey: .compteAReboursS) ?? 3
+        annonce = try c.decodeIfPresent(Bool.self, forKey: .annonce) ?? true
         remarque = try c.decodeIfPresent(String.self, forKey: .remarque)
     }
 }
@@ -265,7 +271,7 @@ struct ReglagesMontage: Codable, Equatable {
         Segment(dureeS: .reste, vitesse: 1),
     ]
     var boomerang: Bool = true
-    /// Nombre de fois que l'aller-retour est joué (boomerang de séance : 4 comme Touchpix).
+    /// Nombre de fois que l'aller-retour est joué (boomerang de séance : 2, soit 10 s de vidéo).
     var repetitions: Int = 1
 
     enum CodingKeys: String, CodingKey {
@@ -476,12 +482,12 @@ struct Evenement: Codable, Equatable {
         e.montage.debutS = 0
         e.montage.segments = [Segment(dureeS: .reste, vitesse: 2)]
         e.montage.boomerang = true
-        e.montage.repetitions = t == .boomerang ? 4 : 1
+        e.montage.repetitions = t == .boomerang ? 2 : 1
         return e
     }
 
-    /// Durée de la prise pour un boomerang ou un GIF (comme Touchpix : 2 s).
-    static let dureePriseCourte = 2.0
+    /// Durée filmée pour un boomerang (5 s, demande de NicosS le 28/12/2026 : le temps de sauter à plusieurs) ou un GIF (2 s).
+    static func dureePriseCourte(_ t: TypeSeance) -> Double { t == .boomerang ? 5 : 2 }
 
     static let formatDate: DateFormatter = {
         let f = DateFormatter()

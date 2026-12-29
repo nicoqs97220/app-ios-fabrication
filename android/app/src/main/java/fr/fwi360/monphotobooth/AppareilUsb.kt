@@ -237,7 +237,7 @@ object AppareilUsb {
     private suspend fun dire(e: EtatUsb, t: String = "") = withContext(Dispatchers.Main) { etat = e; if (e == EtatUsb.PRET || e == EtatUsb.CONNEXION) nom = t else if (e == EtatUsb.ERREUR) erreur = t }
 
     private suspend fun trouver(c: Context): Cable? {
-        if (BuildConfig.DEBUG) essai?.let { return CableEssai(it) }
+        if (BuildConfig.ESSAI) essai?.let { return CableEssai(it) }
         val usb = c.getSystemService(Context.USB_SERVICE) as? UsbManager ?: return null
         val a = usb.deviceList.values.firstOrNull { CableUsb.prise(it) != null } ?: run { demander = true; dire(EtatUsb.ABSENT); return null }
         if (!usb.hasPermission(a)) {

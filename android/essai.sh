@@ -1,8 +1,9 @@
 #!/bin/bash
 # Lancé dans l'émulateur par GitHub : galerie d'essai, parcours, puis récupération des vues.
 python3 outils/galerie-essai.py > galerie.log 2>&1 & G=$!
-adb install -r android/app/build/outputs/apk/debug/app-debug.apk
-adb install -r android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+# Au doigt : la version brouillée, celle des clients. Les essais Compose ont besoin de la version claire.
+if [ "$1" = photographe ] || [ "${1#reel}" != "$1" ] || [ "$1" = doigts ]; then adb install -r android/app/build/outputs/apk/essai/app-essai.apk
+else adb install -r android/app/build/outputs/apk/debug/app-debug.apk; adb install -r android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk; fi
 mkdir -p vues
 adb shell settings put global hide_error_dialogs 1
 adb logcat -c

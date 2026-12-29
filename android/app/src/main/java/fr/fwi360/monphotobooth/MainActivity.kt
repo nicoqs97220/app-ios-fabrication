@@ -51,7 +51,7 @@ class Navigation(evenement: String = "") {
 class MainActivity : ComponentActivity() {
     /** QR code lu par l'appareil photo du téléphone : la page Internet ouvre l'application avec le code. */
     private fun lienRecu(i: android.content.Intent?) {
-        if (BuildConfig.DEBUG) i?.getStringExtra("cable")?.let { AppareilUsb.essai = it }   // faux appareil des essais
+        if (BuildConfig.ESSAI) i?.getStringExtra("cable")?.let { AppareilUsb.essai = it }   // faux appareil des essais
         i?.data?.takeIf { it.scheme == "monphotobooth" }?.let { u -> Compte.codeQr(u.toString())?.let { k -> if (!Compte.inscrit || Compte.deconnecte || !k.startsWith("${Compte.identifiant}.")) Compte.qrRecu = k } } }
     override fun onNewIntent(i: android.content.Intent) { super.onNewIntent(i); lienRecu(i) }
     override fun onCreate(b: Bundle?) {

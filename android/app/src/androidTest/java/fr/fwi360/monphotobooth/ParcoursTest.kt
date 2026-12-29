@@ -35,7 +35,7 @@ class ParcoursTest {
     private fun attendre(t: String, ms: Long = 20000) = jusqua(ms) { r.onAllNodesWithText(t, substring = true).fetchSemanticsNodes().isNotEmpty() }
     private fun declencheur() = jusqua(40000) { r.onAllNodes(hasTestTag("declencher") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
     private fun toucher(t: String) { r.onNodeWithText(t).performScrollTo().performClick() }
-    private fun ecrire(champ: String, t: String) { r.onNodeWithTag(champ).performScrollTo().performTextReplacement(t) }
+    private fun ecrire(champ: String, t: String) { r.onNodeWithTag(champ).performScrollTo().performTextReplacement(t); r.waitForIdle(); Thread.sleep(400) }
 
     @Test fun parcours() {
         runBlocking { Compte.supprimer() }
@@ -83,7 +83,7 @@ class ParcoursTest {
             r.onNodeWithText("Suivant").performClick()
         }
         declencheur()
-        r.onNodeWithContentDescription("Fermer").performClick(); attendre("Il reste 49 photos sur 50"); for (x in e.fichiers) try { jusqua(15000) { r.onAllNodesWithContentDescription(x.name).fetchSemanticsNodes().isNotEmpty() } } catch (y: Throwable) { throw AssertionError("vignette absente : ${x.name} ; fichiers ${e.fichiers.map { it.name }} ; à l'écran ${r.onAllNodesWithTag("vignette").fetchSemanticsNodes().size} ; relue ${lireVignette(x, 300)?.width}", y) }; vue("11-apres")
+        r.onNodeWithContentDescription("Fermer").performClick(); attendre("Il reste 49 photos sur 50"); for (x in e.fichiers) try { jusqua(15000) { r.onAllNodesWithContentDescription(x.name).fetchSemanticsNodes().isNotEmpty() } } catch (y: Throwable) { throw AssertionError("vignette absente : ${x.name} ; fichiers ${e.fichiers.map { it.name }} ; à l'écran ${r.onAllNodesWithTag("vignette").fetchSemanticsNodes().size} ; relue ${lireVignette(x, 300)?.width} ; ${r.onAllNodesWithTag("vignette").fetchSemanticsNodes().map { it.config.toString() + it.boundsInRoot }}", y) }; vue("11-apres")
         r.onAllNodesWithTag("vignette")[2].performScrollTo().performClick(); attendre("Retirer"); toucher("Retirer"); attendre("Oui, retirer"); r.onNodeWithText("Oui, retirer").performClick()
         attendre("Lancer le photobooth"); assertTrue(Stock.evenements.single().photos.isEmpty())
     }

@@ -353,7 +353,7 @@ fun Souvenir(f: File, modifier: Modifier) {
 @Composable
 fun Vignette(f: File, cote: Int, clic: () -> Unit) {
     // Un fichier encore en cours d'écriture s'ouvre à l'essai suivant.
-    val b by produceState<Bitmap?>(null, f) { for (essai in 1..5) { value = withContext(Dispatchers.IO) { lireVignette(f, 300) }; if (value != null) break; kotlinx.coroutines.delay(1000) } }
+    val b by produceState<Bitmap?>(null, f) { for (essai in 1..5) { value = withContext(Dispatchers.IO) { lireVignette(f, 300) }; android.util.Log.i("MPP", "vignette ${f.name} essai $essai : ${value?.width}"); if (value != null) break; kotlinx.coroutines.delay(1000) } }
     Box(Modifier.size(cote.dp).background(Color.LightGray, RoundedCornerShape(8.dp)).clickable(onClick = clic).testTag("vignette")) { b?.let { Image(it.asImageBitmap(), f.name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) } }
 }
 

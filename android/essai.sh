@@ -16,6 +16,11 @@ if [ "$1" = doigts ]; then
   for g in 1 2 3 4; do adb shell monkey -p fr.fwi360.monphotobooth --pct-syskeys 0 --pct-appswitch 5 -s $g --throttle 60 2500 2>&1 | tail -12 | tee -a vues/essai.txt; adb shell screencap -p /sdcard/Download/d$g.png; adb pull /sdcard/Download/d$g.png vues/ || true; done
   kill $G $L; [ "$(grep -c "Events injected: 2500" vues/essai.txt)" = 4 ] && ! grep -q "FATAL EXCEPTION" vues/journal.txt; exit $?
 fi
+if [ "${1#reel}" != "$1" ]; then
+  # Comme un client : l'application normale, touchée à l'écran, sans l'outil d'essai.
+  timeout 1700 python3 outils/essai-android-reel.py 3 2>&1 | tee vues/essai.txt
+  kill $G $L; grep -q "^FIN" vues/essai.txt && ! grep -q "FATAL EXCEPTION" vues/journal.txt; exit $?
+fi
 if [ "${1#parcours}" != "$1" ]; then
   # Le parcours complet 4 fois de suite : une vignette a manqué deux fois sans cause connue.
   case "$1" in *libre*) fil=libre;; *) fil=principal;; esac

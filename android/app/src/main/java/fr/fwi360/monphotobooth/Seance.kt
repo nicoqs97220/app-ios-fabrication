@@ -48,17 +48,17 @@ private suspend fun ImageCapture.prendre(c: Context): ByteArray = suspendCancell
     })
 }
 
-private enum class Etape { PRET, POSE, CALCUL, QUESTIONS, FINI }
+private enum class Etape { PRET, ANNONCE, POSE, CALCUL, QUESTIONS, FINI }
 
 @Composable
-fun SeanceVue(nav: Navigation, e: Evenement) {
+fun SeanceVue(nav: Navigation, e: Evenement, demo: Boolean = false) {
     val c = LocalContext.current; val vie = LocalLifecycleOwner.current; val portee = rememberCoroutineScope()
     var permis by remember { mutableStateOf(ContextCompat.checkSelfPermission(c, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
     val demande = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { permis = it }
     var avant by remember { mutableStateOf(true) }; var etape by remember { mutableStateOf(Etape.PRET) }; var reste by remember { mutableStateOf(0) }; var pose by remember { mutableStateOf(1) }
     var photo by remember { mutableStateOf<File?>(null) }; val types = remember(e) { e.types }; var type by remember { mutableStateOf(types.firstOrNull() ?: "photo") }; var remarques by remember { mutableStateOf<List<String>>(emptyList()) }; var erreur by remember { mutableStateOf<String?>(null) }
     val capture = remember { ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY).build() }; val vue = remember { PreviewView(c).apply { scaleType = PreviewView.ScaleType.FILL_CENTER; implementationMode = PreviewView.ImplementationMode.COMPATIBLE } }
-    val st = remember(e) { e.style }; val questions = remember(e) { e.questions.filter { it.valable } }
+    val st = remember(e) { e.style.let { if (demo) it.copy(decor = it.decor.copy(texte = Demo.TEXTE, sousTexte = "")) else it } }; val questions = remember(e) { if (demo) emptyList() else e.questions.filter { it.valable } }
 
     LaunchedEffect(Unit) { if (!permis) demande.launch(Manifest.permission.CAMERA) }
     // L'écran reste allumé pendant toute la séance.
@@ -84,41 +84,49 @@ fun SeanceVue(nav: Navigation, e: Evenement) {
 
     var enregistre by remember { mutableStateOf(false) }
     fun lancer() {
-        erreur = null; etape = Etape.POSE
+        erreur = null; etape = if (e.annonce) Etape.ANNONCE else Etape.POSE
         portee.launch(Dispatchers.Main) {
             try {
                 val prises = mutableListOf<ByteArray>()
+                if (e.annonce) { delay(3000); etape = Etape.POSE }
                 if (type != "photo") {
-                    for (s in 5 downTo 1) { reste = s; delay(1000) }
+                    for (s in e.decompte downTo 1) { reste = s; delay(1000) }
                     reste = 0; enregistre = true
-                    val rafale = mutableListOf<Bitmap>(); val large = if (type == "gif") 480 else 720
+                    val rafale = mutableListOf<Bitmap>(); val large = if (demo) 368 else if (type == "gif") 480 else 720
+                    val film = mutableListOf<ByteArray>(); var duree = Animation.BOOMERANG
                     try {
                         val t0 = System.nanoTime()
-                        while (rafale.size < Animation.IMAGES) {
+                        if (type == "boomerang") while (true) {   // 5 secondes, autant d'images que le téléphone en donne (15 par seconde au plus)
+                            val t = System.nanoTime(); if ((t - t0) / 1e9 >= Animation.BOOMERANG) { duree = (t - t0) / 1e9; break }
+                            vue.bitmap?.let { b -> film += withContext(Dispatchers.Default) { ByteArrayOutputStream().also { o -> (if (b.width > large) Bitmap.createScaledBitmap(b, large, b.height * large / b.width, true) else b).compress(Bitmap.CompressFormat.JPEG, 90, o) }.toByteArray() } }
+                            delay(maxOf(5L, 66 - (System.nanoTime() - t) / 1_000_000))
+                        } else while (rafale.size < Animation.IMAGES) {
                             vue.bitmap?.let { b -> rafale += if (b.width > large) Bitmap.createScaledBitmap(b, large, b.height * large / b.width, true) else b }
                             check(System.nanoTime() - t0 < 12_000_000_000L) { "l'appareil photo ne donne pas d'images." }
                             delay(maxOf(5L, rafale.size * Animation.PAS - (System.nanoTime() - t0) / 1_000_000))
                         }
+                        check(type != "boomerang" || film.size >= 8) { "l'appareil photo ne donne pas d'images." }
                     } finally { enregistre = false }
                     etape = Etape.CALCUL
-                    val f = e.nouveauFichier(type)
+                    val f = if (demo) Demo.fichier(c, type) else e.nouveauFichier(type)
                     withContext(Dispatchers.Default) {
-                        val l = Animation.allerRetour(Animation.habiller(rafale, st, large, avant))
-                        if (type == "gif") Animation.gif(l, 8, f) else { petiteImage(f).outputStream().use { l[0].compress(Bitmap.CompressFormat.JPEG, 85, it) }; Animation.mp4(l, 20, f) }
+                        val m = if (demo) Demo.marque(c, large, large * 16 / 9) else null
+                        if (type == "gif") Animation.gif(Animation.allerRetour(Animation.habiller(rafale, st, large, avant).let { l -> if (m == null) l else l.map { Demo.poser(it, m) } }), 8, f)
+                        else Animation.boomerang(film, duree, st, large, avant, m, f)
                     }
                     remarques = emptyList(); photo = f; Envois.relancer(); etape = if (questions.isEmpty()) Etape.FINI else Etape.QUESTIONS
                     return@launch
                 }
                 for (n in 1..st.format.poses) {
                     pose = n
-                    for (s in (if (n == 1) 5 else 4) downTo 1) { reste = s; delay(1000) }
+                    for (s in (if (n == 1) e.decompte else 4) downTo 1) { reste = s; delay(1000) }
                     reste = 0; 
                     // Un appareil photo bloqué ne doit pas figer l'écran : au bout de 20 secondes, on le dit.
                     prises += withTimeoutOrNull(20_000) { capture.prendre(c) } ?: error("l'appareil photo n'a pas répondu, réessaie.")
                 }
                 etape = Etape.CALCUL
-                val f = e.nouveauFichier("photo")
-                remarques = withContext(Dispatchers.Default) { Dessin.composer(prises, st, f) }; photo = f; Envois.relancer()
+                val f = if (demo) Demo.fichier(c, "photo") else e.nouveauFichier("photo")
+                remarques = withContext(Dispatchers.Default) { Dessin.composer(prises, st, f).also { if (demo) Demo.photo(c, f) } }; photo = f; Envois.relancer()
                 etape = if (questions.isEmpty()) Etape.FINI else Etape.QUESTIONS
             } catch (x: CancellationException) { throw x } catch (x: Exception) { android.util.Log.e("MPP", "prise", x); erreur = "La photo n'a pas pu être prise : ${x.message ?: "réessaie"}"; etape = Etape.PRET }
         }
@@ -127,8 +135,12 @@ fun SeanceVue(nav: Navigation, e: Evenement) {
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         when (etape) {
-            Etape.PRET, Etape.POSE, Etape.CALCUL -> {
+            Etape.PRET, Etape.ANNONCE, Etape.POSE, Etape.CALCUL -> {
                 if (permis) AndroidView({ vue }, Modifier.fillMaxSize())
+                if (etape == Etape.ANNONCE) Column(Modifier.align(Alignment.Center).padding(20.dp).background(Color(0x88000000), androidx.compose.foundation.shape.RoundedCornerShape(28.dp)).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Text("Préparez-vous !", color = Color.White, fontSize = 44.sp, lineHeight = 50.sp, fontWeight = FontWeight.Black, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Text("Si vous n'êtes pas sur la photo, écartez-vous.", color = Color.White, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                }
                 if (etape == Etape.POSE) Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                     if (enregistre) Text("Bougez !", color = Color.White, fontSize = 48.sp, fontWeight = FontWeight.Black, modifier = Modifier.background(Color(0xCCB00020)).padding(12.dp))
                     if (type == "photo" && st.format.poses > 1) Text("Photo $pose sur ${st.format.poses}", color = Color.White, fontSize = 28.sp, modifier = Modifier.background(Color(0x99000000)).padding(8.dp))
@@ -151,7 +163,7 @@ fun SeanceVue(nav: Navigation, e: Evenement) {
                 }
             }
             Etape.QUESTIONS -> Surface(Modifier.fillMaxSize()) { QuestionnaireVue(questions, { r -> photo?.let { Stock.ajouterReponse(e, it, r) }; etape = Etape.FINI }) { etape = Etape.FINI } }
-            Etape.FINI -> Surface(Modifier.fillMaxSize()) {
+            Etape.FINI -> if (demo) Surface(Modifier.fillMaxSize()) { photo?.let { DemoResultat(nav, it, ::suivante) } } else Surface(Modifier.fillMaxSize()) {
                 Column(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp).testTag("resultat"), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     photo?.let { Souvenir(it, Modifier.weight(1f).fillMaxWidth()) } ?: Spacer(Modifier.weight(1f))
                     for (r in remarques) Note(r)

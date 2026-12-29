@@ -1,6 +1,7 @@
 package fr.fwi360.monphotobooth
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
@@ -12,6 +13,7 @@ import java.io.OutputStream
 /** GIF et boomerang à partir d'une rafale d'images, avec le cadre et le texte de l'événement. */
 object Animation {
     const val IMAGES = 24
+    const val BOOMERANG = 5.0   // secondes filmées
     const val PAS = 100L   // millisecondes entre deux images de la rafale
 
     /** Images habillées en 9:16. `miroir` : l'aperçu de l'appareil avant est retourné, on le remet à l'endroit. */
@@ -27,12 +29,22 @@ object Animation {
     /** Aller puis retour, comme sur iPhone. */
     fun <T> allerRetour(l: List<T>): List<T> = l + l.drop(1).dropLast(1).reversed()
 
-    fun mp4(images: List<Bitmap>, parSeconde: Int, vers: File) {
-        val w = images[0].width / 16 * 16; val h = images[0].height / 16 * 16
+    /** Boomerang : aller puis retour, à la vitesse filmée. Les images restent compressées en mémoire, une seule est ouverte à la fois. */
+    fun boomerang(rafale: List<ByteArray>, secondes: Double, st: Style, large: Int, miroir: Boolean, dessus: Bitmap?, vers: File) {
+        val l = rafale.map { d ->
+            val b = habiller(listOf(BitmapFactory.decodeByteArray(d, 0, d.size)), st, large, miroir)[0].let { if (dessus == null) it else Demo.poser(it, dessus) }
+            java.io.ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.JPEG, 92, it) }.toByteArray()
+        }
+        petiteImage(vers).writeBytes(l[0]); val ordre = allerRetour(l.indices.toList())
+        mp4(ordre.size, l.size / secondes, vers) { i -> l[ordre[i]].let { BitmapFactory.decodeByteArray(it, 0, it.size) } }
+    }
+
+    fun mp4(nombre: Int, parSeconde: Double, vers: File, image: (Int) -> Bitmap) {
+        val premiere = image(0); val w = premiere.width / 16 * 16; val h = premiere.height / 16 * 16
         val temp = File(vers.path + ".partiel")
         val f = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, w, h).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface); setInteger(MediaFormat.KEY_BIT_RATE, 6_000_000)
-            setInteger(MediaFormat.KEY_FRAME_RATE, parSeconde); setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
+            setInteger(MediaFormat.KEY_FRAME_RATE, maxOf(1, Math.round(parSeconde).toInt())); setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
         }
         val c = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC); val m = MediaMuxer(temp.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
         var ecrites = 0
@@ -48,7 +60,7 @@ object Animation {
                     if (k < 0) continue
                     val fin = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
                     if (info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
-                        info.presentationTimeUs = ecrites * 1_000_000L / parSeconde   // cadence exacte, quelle que soit la vitesse de l'encodeur
+                        info.presentationTimeUs = (ecrites * 1_000_000L / parSeconde).toLong()   // cadence exacte, quelle que soit la vitesse de l'encodeur
                         m.writeSampleData(piste, c.getOutputBuffer(k)!!, info); ecrites++
                     }
                     c.releaseOutputBuffer(k, false)
@@ -57,15 +69,15 @@ object Animation {
                 }
             }
             val p = Paint(Paint.FILTER_BITMAP_FLAG)
-            images.forEachIndexed { i, b ->
-                val t = s.lockHardwareCanvas(); t.drawBitmap(b, null, RectF(0f, 0f, w.toFloat(), h.toFloat()), p); s.unlockCanvasAndPost(t)
+            for (i in 0 until nombre) {
+                val b = if (i == 0) premiere else image(i); val t = s.lockHardwareCanvas(); t.drawBitmap(b, null, RectF(0f, 0f, w.toFloat(), h.toFloat()), p); s.unlockCanvasAndPost(t)
                 vider(maxOf(0, i - 1))
             }
             c.signalEndOfInputStream()
             var essais = 0; while (!vider(-1)) check(++essais < 50) { "La vidéo n'a pas pu être finie." }
             c.stop(); m.stop(); s.release()
         } finally { c.release(); try { m.release() } catch (e: Exception) { } }
-        check(ecrites >= images.size * 8 / 10) { "Vidéo incomplète : $ecrites images sur ${images.size}." }
+        check(ecrites >= nombre * 8 / 10) { "Vidéo incomplète : $ecrites images sur $nombre." }
         check(temp.renameTo(vers)) { "Enregistrement de la vidéo impossible." }
     }
 

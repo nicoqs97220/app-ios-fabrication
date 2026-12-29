@@ -124,6 +124,9 @@ class Evenement(val dossier: File, val j: JSONObject) {
     val nom: String get() = j.optString("nom", "Événement")
     val date: String get() = j.optString("date")
     val forfait: Int get() = j.optInt("forfait_photos", 0)
+    /** Secondes laissées aux invités avant la prise, et message « Préparez-vous ! » avant le décompte. */
+    val decompte: Int get() = (j.optJSONObject("capture")?.optDouble("compte_a_rebours_s", 5.0) ?: 5.0).toInt().coerceIn(1, 30)
+    val annonce: Boolean get() = j.optJSONObject("capture")?.optBoolean("annonce", true) ?: true
     val questions: List<Question> get() = j.optJSONArray("questions").objets().map(Question::de)
     val sorties: File get() = File(dossier, "sorties").apply { mkdirs() }
     val style: Style get() = Style(Format.de(j.texteOuNul("format_photo")), Decor.de(j.optJSONObject("decor_photo")), j.texteOuNul("filtre_photo") ?: "original",

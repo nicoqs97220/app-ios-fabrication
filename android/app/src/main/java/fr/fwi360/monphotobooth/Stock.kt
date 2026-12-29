@@ -42,7 +42,7 @@ object Stock {
     }
 
     /** Réglages de base d'un événement photo, lisibles aussi par l'iPhone et la page PC. */
-    fun vierge(): JSONObject = JSONObject("""{"nom":"","date":"${SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())}","capture":{"duree_s":9,"fps_conseille":240},
+    fun vierge(): JSONObject = JSONObject("""{"nom":"","date":"${SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())}","capture":{"duree_s":9,"fps_conseille":240,"compte_a_rebours_s":5,"annonce":true},
         "montage":{"debut_s":0,"segments":[{"duree_s":3,"vitesse":1},{"duree_s":3,"vitesse":0.25},{"duree_s":"reste","vitesse":1}],"boomerang":true},
         "cadrage":{"rotation_camera":0,"zoom":1,"decalage_x":0,"decalage_y":0},"sortie":{"largeur":1080,"hauteur":1920,"fps":30,"qualite":"moyenne"},"types":["photo"],"format_photo":"ecran"}""")
 

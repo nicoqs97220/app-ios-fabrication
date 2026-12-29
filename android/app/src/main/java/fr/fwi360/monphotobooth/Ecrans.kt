@@ -21,11 +21,15 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -68,6 +72,7 @@ fun imprimer(c: Context, f: File) { PrintHelper(c).apply { scaleMode = PrintHelp
 fun Page(titre: String, nav: Navigation, actions: @Composable RowScope.() -> Unit = {}, contenu: @Composable ColumnScope.() -> Unit) {
     Scaffold(topBar = { TopAppBar(title = { Text(titre, maxLines = 1) }, actions = actions,
         navigationIcon = { if (!nav.racine) IconButton({ nav.retour() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Retour") } }) }) { m ->
+        Box(Modifier.fillMaxSize().clipToBounds()) { Image(painterResource(R.drawable.logo360), null, Modifier.align(Alignment.BottomEnd).size(400.dp).offset(110.dp, 40.dp).rotate(-14f), colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onBackground), alpha = 0.05f) }
         Column(Modifier.padding(m).consumeWindowInsets(m).imePadding().verticalScroll(rememberScrollState()).padding(16.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp), content = contenu)
     }
 }
@@ -86,19 +91,20 @@ fun Choix(liste: List<Pair<String, String>>, choisi: String, change: (String) ->
 
 @Composable
 fun Confirmer(titre: String, texte: String, oui: String, fermer: () -> Unit, action: () -> Unit) = AlertDialog(fermer, title = { Text(titre) }, text = { Text(texte) },
-    confirmButton = { TextButton({ fermer(); action() }) { Text(oui, color = MaterialTheme.colorScheme.error) } }, dismissButton = { TextButton(fermer) { Text("Non") } })
+    confirmButton = { TextButton({ fermer(); action() }) { Text(oui, color = MaterialTheme.colorScheme.error) } }, dismissButton = { TextButton(fermer) { Text("Annuler") } })
 
 @Composable
 fun AccueilVue(nav: Navigation) {
     fun avecCompte(e: Ecran) = if (Compte.inscrit && !Compte.deconnecte) nav.aller(e) else nav.aller(Ecran.Inscription(e))
     Page("Mon Photobooth Perso", nav, actions = { IconButton({ avecCompte(Ecran.MonCompte) }) { Icon(Icons.Filled.AccountCircle, "Mon compte") } }) {
-        Note("by 360 FWI")
+        EnTeteLogo()
         if (Compte.message.isNotEmpty()) Card { Text(Compte.message, Modifier.padding(14.dp)) }
         Card(Modifier.fillMaxWidth().clickable { avecCompte(Ecran.Acces) }) {
             Column(Modifier.padding(16.dp)) { Text(when {
-                Compte.coupe -> "Accès arrêté : contacte 360 FWI"
-                Compte.ouvert -> if (Compte.fin > SANS_FIN) "Accès ouvert" else "Accès ouvert jusqu'au ${jour(Compte.fin)}"
+                Compte.coupe -> Compte.texteArret
+                Compte.ouvert -> "Mon accès"
                 else -> "Mon accès : voir les durées" }, fontWeight = FontWeight.Bold)
+                TempsRestant()
                 Note("Prépare ton événement gratuitement. La durée sert seulement à faire les photos.") }
         }
         Grand(if (Stock.evenements.isEmpty()) "Préparer mon premier événement" else "Nouvel événement") { avecCompte(Ecran.Formulaire(null)) }
@@ -106,34 +112,44 @@ fun AccueilVue(nav: Navigation) {
             Column(Modifier.padding(16.dp)) { Text(e.nom, style = MaterialTheme.typography.titleMedium); Note("${dateLisible(e.date)} · ${e.photos.size} photo${if (e.photos.size > 1) "s" else ""}") }
         }
         if (Envois.attente > 0) Note("${Envois.attente} photo(s) en cours d'envoi. ${Envois.erreur ?: ""}")
+        LigneLegende("Contact et assistance", Icons.Filled.SupportAgent, "Une question, un souci ? Écris à 360 FWI.") { nav.aller(Ecran.Contact) }
+        BoutonAvis()
     }
 }
 
 @Composable
 fun InscriptionVue(nav: Navigation, suite: Ecran?) {
-    var deja by remember { mutableStateOf(false) }; var nom by remember { mutableStateOf("") }; var mail by remember { mutableStateOf("") }; var tel by remember { mutableStateOf("") }
+    var qr by remember { mutableStateOf(Compte.qrRecu) }; var mode by remember { mutableStateOf(if (qr != null) "q" else "n") }; val deja = mode != "n"; LaunchedEffect(Compte.qrRecu) { Compte.qrRecu?.let { qr = it; mode = "q"; Compte.qrRecu = null } }
+    var nom by remember { mutableStateOf("") }; var mail by remember { mutableStateOf("") }; var tel by remember { mutableStateOf("") }
     var id by remember { mutableStateOf("") }; var code by remember { mutableStateOf("") }; var erreur by remember { mutableStateOf<String?>(null) }; var envoi by remember { mutableStateOf(false) }; var pret by remember { mutableStateOf(false) }
     val portee = rememberCoroutineScope()
     fun suivre() { if (suite == null) nav.retour() else nav.remplacer(suite) }
+    fun valider(continuer: Boolean) {
+        envoi = true
+        portee.launch {
+            erreur = when (mode) { "q" -> Compte.connecterQr(qr ?: "", continuer); "d" -> Compte.connecter(id.trim(), code.trim(), continuer); else -> Compte.inscrire(nom.trim(), mail.trim(), tel.trim(), "") }
+            envoi = false
+            if (Compte.avertissement != null) erreur = null else if (erreur == null) { if (deja) suivre() else pret = true }
+        }
+    }
     Page(if (pret) "Ton compte est prêt" else "Mon compte", nav) {
         if (pret) {
             Identite(); Note("Note-les ou fais une capture d'écran : ils servent à ouvrir ton photobooth sur un autre appareil, Android ou iPhone. Tu les retrouves dans « Mon compte ».")
+            AvisAppareils()
             Grand("Continuer") { suivre() }; return@Page
         }
-        Choix(listOf("n" to "Nouveau", "d" to "J'ai déjà un compte"), if (deja) "d" else "n") { deja = it == "d"; erreur = null }
-        if (deja) { Champ(id, "Identifiant") { id = it }; Champ(code, "Mot de passe", KeyboardType.Password) { code = it } }
+        Choix(listOf("n" to "Nouveau", "d" to "J'ai un compte", "q" to "QR code"), mode) { mode = it; erreur = null }
+        if (deja) AvisAppareils()
+        if (mode == "q") {
+            Note("Le QR code donné par 360 FWI, ou celui de « Mon compte » sur ton autre appareil.")
+            LecteurQr { qr = it }; if (qr != null) Text("QR code lu", color = VERT, fontWeight = FontWeight.Bold)
+        } else if (deja) { Champ(id, "Identifiant") { id = it }; Champ(code, "Mot de passe", KeyboardType.Password) { code = it } }
         else { Champ(nom, "Ton nom") { nom = it }; Champ(mail, "Adresse mail", KeyboardType.Email) { mail = it }; Champ(tel, "Téléphone (facultatif)", KeyboardType.Phone) { tel = it }
             Note("Ces informations vont à 360 FWI, seulement pour gérer ton accès et t'aider. Tu peux supprimer ton compte à tout moment dans « Mon compte ».") }
         Erreur(erreur)
-        Grand(if (envoi) "Un instant…" else if (deja) "Me connecter" else "Créer mon compte", !envoi) {
-            envoi = true
-            portee.launch {
-                erreur = if (deja) Compte.connecter(id.trim(), code.trim()) else Compte.inscrire(nom.trim(), mail.trim(), tel.trim(), "")
-                envoi = false
-                if (erreur == null) { if (deja) suivre() else pret = true }
-            }
-        }
+        Grand(if (envoi) "Un instant…" else if (deja) "Me connecter" else "Créer mon compte", !envoi && (mode != "q" || qr != null)) { valider(false) }
     }
+    Compte.avertissement?.let { Confirmer("Déjà ${Compte.maxAppareils} appareils", it, "Continuer et tout bloquer", { Compte.avertissement = null }) { valider(true) } }
 }
 
 @Composable
@@ -154,6 +170,13 @@ fun CompteVue(nav: Navigation) {
         Note("Laisse vide ce que tu ne veux pas changer. 360 FWI les voit aussi, pour pouvoir t'aider : n'utilise pas un mot de passe qui te sert ailleurs.")
         Erreur(erreur); if (fait) Text("Enregistré")
         Grand("Enregistrer", id.isNotBlank() || code.isNotBlank()) { portee.launch { erreur = Compte.modifier(id, code); fait = erreur == null; if (fait) { id = ""; code = "" } } }
+        Titre("Mon QR code · ${Compte.appareils.size} appareil${if (Compte.appareils.size > 1) "s" else ""} sur ${Compte.maxAppareils}")
+        if (Compte.qr.isNotEmpty()) Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) { Code(Compte.qr, 210) } else Note(if (Compte.verrou) Compte.texteArret else "Il s'affiche ici dès que tu as Internet.")
+        for ((m, vu) in Compte.appareils) Text("$m · vu le ${jour(vu)}")
+        AvisAppareils()
+        Note("Scanne-le avec ton 2e appareil, dans « Mon compte », « QR code ». Ne le donne à personne. Tu changes de téléphone ? Demande un nouveau QR code à 360 FWI.")
+        LigneLegende("Contact et assistance", Icons.Filled.SupportAgent, "Écris-nous si quelque chose ne va pas.") { nav.aller(Ecran.Contact) }
+        BoutonAvis()
         TextButton({ suppression = true }) { Text("Supprimer mon compte", color = MaterialTheme.colorScheme.error) }
     }
     if (suppression) Confirmer("Supprimer ton compte ?", "Tes coordonnées et ton accès sont effacés, même s'il te reste du temps. Les photos restent sur cet appareil.", "Oui, supprimer", { suppression = false }) {
@@ -166,7 +189,8 @@ fun AccesVue(nav: Navigation) {
     var tarifs by remember { mutableStateOf<List<Pair<String, Double?>>>(emptyList()) }
     LaunchedEffect(Unit) { tarifs = Reseau.tarifs(); Compte.synchroniser() }
     Page("Mon accès", nav) {
-        Text(when { Compte.coupe -> "Accès arrêté par 360 FWI : contacte-nous."; Compte.ouvert -> if (Compte.fin > SANS_FIN) "Accès ouvert" else "Accès ouvert jusqu'au ${jour(Compte.fin)}"; else -> "Pas de durée en cours." }, style = MaterialTheme.typography.titleMedium)
+        Text(when { Compte.coupe -> Compte.texteArret; Compte.ouvert -> "Ton accès est ouvert."; else -> "Pas de durée en cours." }, style = MaterialTheme.typography.titleMedium)
+        TempsRestant()
         Titre("Les durées")
         for ((t, p) in tarifs) Card(Modifier.fillMaxWidth()) { Row(Modifier.padding(16.dp)) { Text(t, Modifier.weight(1f), fontWeight = FontWeight.Bold); Text(p?.let { String.format(Locale.FRANCE, "%.2f €", it) } ?: "") } }
         Note("Pour ouvrir une durée sur Android, contacte 360 FWI en donnant ta référence ${Compte.reference}. Elle s'ouvre sur tous tes appareils.")
@@ -209,6 +233,7 @@ fun FormulaireVue(nav: Navigation, e: Evenement?) {
     val j = remember { JSONObject((e?.j ?: Stock.vierge()).toString()) }; val depart = remember { Evenement(e?.dossier ?: File(c.cacheDir, "vide"), j) }
     var nom by remember { mutableStateOf(j.optString("nom")) }; var date by remember { mutableStateOf(j.optString("date")) }; var st by remember { mutableStateOf(depart.style) }
     var forfait by remember { mutableStateOf(depart.forfait.takeIf { it > 0 }?.toString() ?: "") }; val questions = remember { mutableStateListOf<Question>().apply { addAll(depart.questions) } }
+    var decompte by remember { mutableStateOf(depart.decompte) }; var annonce by remember { mutableStateOf(depart.annonce) }
     var types by remember { mutableStateOf(depart.types.ifEmpty { listOf("photo") }) }
     var fondPhoto by remember { mutableStateOf<ByteArray?>(null) }; var derriere by remember { mutableStateOf<ByteArray?>(null) }; var erreur by remember { mutableStateOf<String?>(null) }
     fun temp(n: String, d: ByteArray) = File(c.cacheDir, "$n-${System.nanoTime()}.jpg").apply { writeBytes(d) }
@@ -223,6 +248,8 @@ fun FormulaireVue(nav: Navigation, e: Evenement?) {
         Titre("Ce que les invités peuvent faire"); FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for ((k, t) in Evenement.TYPES) if (Compte.permis(k)) FilterChip(k in types, { types = if (k in types) (types - k).ifEmpty { types } else types + k }, { Text(t) })
         }
+        Titre("Temps avant la prise"); Choix(listOf(3, 5, 10, 15).map { "$it" to "$it s" }, "$decompte") { decompte = it.toInt() }
+        Row(verticalAlignment = Alignment.CenterVertically) { Switch(annonce, { annonce = it }); Spacer(Modifier.width(10.dp)); Column { Text("Afficher « Préparez-vous ! »"); Note("3 secondes avant le décompte, pour que les autres s'écartent.") } }
         Apercu(st)
         Titre("Format de la photo"); Choix(Format.entries.map { it.cle to it.court }, st.format.cle) { st = st.copy(format = Format.de(it), decor = st.decor.copy(photoPos = emptyList())) }; Note(st.format.titre)
         Titre("Cadre"); FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -258,6 +285,7 @@ fun FormulaireVue(nav: Navigation, e: Evenement?) {
             if (nom.isBlank()) { erreur = "Écris le nom de l'événement."; return@Grand }
             try {
                 j.put("nom", nom.trim()).put("date", date).put("format_photo", st.format.cle).put("decor_photo", st.decor.json()).put("filtre_photo", st.filtre).put("types", JSONArray((if (j.optJSONArray("types")?.toString()?.contains("video360") == true) listOf("video360") else emptyList()) + Evenement.TYPES.keys.filter { it in types }))
+                j.put("capture", (j.optJSONObject("capture") ?: JSONObject()).put("compte_a_rebours_s", decompte).put("annonce", annonce))
                 for (k in listOf("fond_derriere", "fond_derriere_couleur", "beaute", "forfait_photos", "questions")) j.remove(k)
                 if (st.fondDerriere.isNotEmpty()) j.put("fond_derriere", st.fondDerriere)
                 if (st.fondDerriere == "couleur") j.put("fond_derriere_couleur", st.couleurDerriere)
@@ -280,13 +308,15 @@ fun FicheVue(nav: Navigation, e: Evenement) {
         Note("${dateLisible(e.date)} · ${e.ref}")
         if (e.forfait > 0) Text(if (reste > 0) "Il reste $reste photo${if (reste > 1) "s" else ""} sur ${e.forfait}" else "Forfait de ${e.forfait} photos terminé", fontWeight = FontWeight.Bold)
         Grand("Lancer le photobooth", e.types.any { it != "photo" || !plein }) { nav.aller(if (Compte.ouvert) Ecran.Seance(e.ref) else Ecran.Acces) }
-        if (!Compte.ouvert) Note("Les photos demandent une durée en cours.")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton({ code = true }) { Text("QR code de la galerie") }
-            OutlinedButton({ partagerTexte(c, "Toutes les photos : ${e.lienGalerie}") }) { Text("Envoyer le lien") }
-            OutlinedButton({ partagerTexte(c, "${BuildConfig.SERVEUR}/d/${e.ref}") }) { Text("Diaporama sur une télé") }
-            if (reponses > 0) OutlinedButton({ partagerFichier(c, Stock.csv(e), "text/csv") }) { Text("Réponses au questionnaire ($reponses)") }
-        }
+        TempsRestant()
+        if (!Compte.ouvert) { Note("Les photos demandent une durée en cours."); LigneLegende("Essayer en démo, gratuitement", Icons.Filled.AutoAwesome, "Tout marche pour de vrai, mais la photo est petite et couverte de logos. Elle n'est pas gardée.") { nav.aller(if (Compte.demoPossible) Ecran.Seance(e.ref, true) else Ecran.Acces) } }
+        Titre("Galerie de l'événement")
+        LigneLegende("Voir toutes les photos", Icons.Filled.PhotoLibrary, "Ouvre la page Internet avec tout ce qui a été pris pendant la soirée.") { ouvrirPage(c, e.lienGalerie) }
+        LigneLegende("QR code de la galerie", Icons.Filled.QrCode2, "À montrer ou à imprimer : les invités le scannent et retrouvent toutes les photos.") { code = true }
+        LigneLegende("Envoyer le lien aux invités", Icons.Filled.Share, "Par WhatsApp, SMS ou mail.") { partagerTexte(c, "Toutes les photos : ${e.lienGalerie}") }
+        LigneLegende("Diaporama sur une télé ou un ordinateur", Icons.Filled.Tv, "Donne un lien à ouvrir sur le grand écran : les photos y défilent toutes seules.") { nav.aller(Ecran.Tele(e.ref)) }
+        if (reponses > 0) LigneLegende("Réponses au questionnaire ($reponses)", Icons.Filled.Checklist, "Ce que les invités ont répondu ; tu peux l'envoyer en tableau.") { partagerFichier(c, Stock.csv(e), "text/csv") }
+        LigneLegende("Modifier l'événement", Icons.Filled.Edit, "Nom, date, cadre, format des photos, temps avant la prise.") { nav.aller(Ecran.Formulaire(e.ref)) }
         if (Envois.attente > 0) Note("${Envois.attente} photo(s) en cours d'envoi. ${Envois.erreur ?: ""}")
         Titre("${fichiers.size} souvenir${if (fichiers.size > 1) "s" else ""}")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { for (f in fichiers.take(200)) Vignette(f, 104) { nav.aller(Ecran.Photo(e.ref, f.name)) } }

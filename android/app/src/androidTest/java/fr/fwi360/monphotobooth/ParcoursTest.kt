@@ -42,6 +42,17 @@ class ParcoursTest {
         toucher("Couleur"); toucher("Moyen"); vue("05-retouche")
         ecrire("Facultatif", "50"); toucher("Ajouter une question"); ecrire("Question 1", "Un mot pour Léa ?"); vue("06-question")
         toucher("Enregistrer"); attendre("Lancer le photobooth"); attendre("Il reste 50 photos sur 50"); vue("07-evenement")
+        // Sans durée en cours : la démo, qui ne garde rien.
+        for ((t, n) in listOf("Photo" to "07b-demo-photo", "Boomerang" to "07c-demo-boomerang")) {
+            if (t == "Photo") toucher("Essayer en démo, gratuitement") else toucher("Refaire une démo")
+            declencheur(); r.onNodeWithText(t).performClick(); r.onNodeWithTag("declencher").performClick(); attendre("Préparez-vous !", 5000); if (t == "Photo") vue("07a-preparez-vous")
+            attendre("C'était une démo", 120000); attendre("reste en ligne 24 heures", 30000); vue(n); assertTrue(Stock.evenements.single().fichiers.isEmpty())
+            val d = java.net.URL("http://localhost:8787/v/demo/1.jpg").readBytes(); File(inst.targetContext.cacheDir, "$n.jpg").also { it.writeBytes(d); copier(it) }
+            BitmapFactory.decodeByteArray(d, 0, d.size).let { assertTrue("démo trop grande : ${it.width}×${it.height}", maxOf(it.width, it.height) <= 660) }
+        }
+        toucher("Terminer"); assertEquals(2, Compte.demos)
+        java.net.URL("http://localhost:8787/fin/${System.currentTimeMillis() + 5 * 3600_000}").readText(); runBlocking { Compte.synchroniser() }; attendre("Il te reste 5 h"); vue("07d-temps-restant")
+        toucher("Diaporama sur une télé ou un ordinateur"); attendre("Envoie-toi le lien"); vue("07e-tele"); r.onNodeWithContentDescription("Retour").performClick(); attendre("Lancer le photobooth")
         toucher("Lancer le photobooth"); declencheur()
         Thread.sleep(4000); vue("08-photobooth"); r.onNodeWithTag("declencher").performClick()
         attendre("Avant de récupérer ton souvenir", 90000); ecrire("Ta réponse", "Joyeux anniversaire !"); vue("09-questionnaire"); toucher("Valider")
@@ -60,7 +71,7 @@ class ParcoursTest {
             assertEquals(x.length().toInt(), java.net.URL(Envois.lien(e, x)).readBytes().size)
             assertNotNull("vignette de $fin", lireVignette(x, 300))
             if (fin.endsWith("mp4")) android.media.MediaMetadataRetriever().run { setDataSource(x.path)
-                val d = extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)!!.toLong(); assertTrue("durée $d", d in 2000..2500); release() }
+                val d = extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)!!.toLong(); assertTrue("durée $d", d in 9000..11500); release() }
             else assertTrue("GIF immobile", android.graphics.ImageDecoder.decodeDrawable(android.graphics.ImageDecoder.createSource(x)) is android.graphics.drawable.AnimatedImageDrawable)
             r.onNodeWithText("Suivant").performClick()
         }
@@ -68,6 +79,24 @@ class ParcoursTest {
         r.onNodeWithContentDescription("Fermer").performClick(); attendre("Il reste 49 photos sur 50"); for (x in e.fichiers) jusqua(15000) { r.onAllNodesWithContentDescription(x.name).fetchSemanticsNodes().isNotEmpty() }; vue("11-apres")
         r.onAllNodesWithTag("vignette")[2].performScrollTo().performClick(); attendre("Retirer"); toucher("Retirer"); attendre("Oui, retirer"); r.onNodeWithText("Oui, retirer").performClick()
         attendre("Lancer le photobooth"); assertTrue(Stock.evenements.single().photos.isEmpty())
+    }
+
+    /** QR code de connexion, 3e appareil, message à 360 FWI. */
+    @Test fun connexion() {
+        runBlocking { Compte.supprimer() }
+        val k = "essai1." + "a2".repeat(12)
+        inst.targetContext.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("monphotobooth://acces/$k")).setPackage(inst.targetContext.packageName).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        attendre("QR code lu"); vue("20-connexion-qr"); toucher("Me connecter"); attendre("Contact et assistance"); vue("20b-accueil")
+        r.onNodeWithContentDescription("Mon compte").performClick(); attendre("1 appareil sur 2"); r.onNodeWithText("Contact et assistance").performScrollTo(); vue("21-mon-compte")
+        assertEquals(k, Compte.codeQr(lireQr(qr(Compte.qr))!!))
+        toucher("Contact et assistance"); ecrire("Que s'est-il passé ?", "Essai de message"); toucher("Envoyer à 360 FWI"); attendre("Message envoyé"); vue("22-contact")
+        assertTrue(java.net.URL("http://localhost:8787/messages").readText().contains("Essai de message"))
+        r.onNodeWithContentDescription("Retour").performClick(); attendre("Mon QR code"); r.onNodeWithContentDescription("Retour").performClick()
+        runBlocking { Compte.supprimer() }
+        r.onNodeWithContentDescription("Mon compte").performClick(); toucher("J'ai un compte"); ecrire("Identifiant", "plein"); ecrire("Mot de passe", "x"); toucher("Me connecter")
+        attendre("Déjà 2 appareils"); vue("23-troisieme-appareil"); r.onNodeWithText("Annuler").performClick(); assertFalse(Compte.inscrit)
+        val t = 1_000_000_000_000L
+        assertEquals(listOf("Il te reste 5 h 15", "Il te reste 25 min", "Il te reste 3 jours et 2 h", "Ton accès est terminé"), listOf(315L, 25L, 3 * 1440 + 125L, 0L).map { texteReste(t + it * 60000, t) })
     }
 
     /** Tous les formats, puis le fond et le filtre beauté sur une vraie photo de personnes. */

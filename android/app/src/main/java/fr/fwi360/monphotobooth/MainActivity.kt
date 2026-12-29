@@ -26,7 +26,9 @@ sealed interface Ecran {
     data object Acces : Ecran
     data class Formulaire(val ref: String?) : Ecran
     data class Fiche(val ref: String) : Ecran
-    data class Seance(val ref: String) : Ecran
+    data class Seance(val ref: String, val demo: Boolean = false) : Ecran
+    data class Tele(val ref: String) : Ecran
+    data object Contact : Ecran
     data class Photo(val ref: String, val nom: String) : Ecran
 }
 
@@ -41,8 +43,11 @@ class Navigation {
 }
 
 class MainActivity : ComponentActivity() {
+    /** QR code lu par l'appareil photo du téléphone : la page Internet ouvre l'application avec le code. */
+    private fun lienRecu(i: android.content.Intent?) { i?.data?.takeIf { it.scheme == "monphotobooth" }?.let { u -> Compte.codeQr(u.toString())?.let { k -> if (!Compte.inscrit || Compte.deconnecte || !k.startsWith("${Compte.identifiant}.")) Compte.qrRecu = k } } }
+    override fun onNewIntent(i: android.content.Intent) { super.onNewIntent(i); lienRecu(i) }
     override fun onCreate(b: Bundle?) {
-        super.onCreate(b); enableEdgeToEdge()
+        super.onCreate(b); enableEdgeToEdge(); if (b == null) lienRecu(intent)
         setContent {
             val c = if (isSystemInDarkTheme()) darkColorScheme(primary = Color(0xFFE8B84B), onPrimary = Color(0xFF2A1E00)) else lightColorScheme(primary = Color(0xFF8A5A00), onPrimary = Color.White)
             MaterialTheme(colorScheme = c) { Surface(Modifier.fillMaxSize()) { Contenu() } }
@@ -54,6 +59,7 @@ class MainActivity : ComponentActivity() {
 fun Contenu() {
     val nav = remember { Navigation() }; val portee = rememberCoroutineScope()
     LifecycleResumeEffect(Unit) { Envois.relancer(); portee.launch { Compte.synchroniser() }; onPauseOrDispose { } }
+    LaunchedEffect(Compte.qrRecu) { if (Compte.qrRecu != null) { nav.accueil(); nav.aller(Ecran.Inscription(null)) } }
     BackHandler(!nav.racine) { nav.retour() }
     fun evenement(ref: String) = Stock.evenements.firstOrNull { it.ref == ref }
     when (val e = nav.haut) {
@@ -63,7 +69,9 @@ fun Contenu() {
         Ecran.Acces -> AccesVue(nav)
         is Ecran.Formulaire -> key(e) { FormulaireVue(nav, e.ref?.let(::evenement)) }
         is Ecran.Fiche -> evenement(e.ref)?.let { FicheVue(nav, it) } ?: LaunchedEffect(e) { nav.accueil() }
-        is Ecran.Seance -> evenement(e.ref)?.let { SeanceVue(nav, it) } ?: LaunchedEffect(e) { nav.accueil() }
+        is Ecran.Seance -> evenement(e.ref)?.let { SeanceVue(nav, it, e.demo) } ?: LaunchedEffect(e) { nav.accueil() }
+        is Ecran.Tele -> evenement(e.ref)?.let { TeleVue(nav, it) } ?: LaunchedEffect(e) { nav.accueil() }
+        Ecran.Contact -> ContactVue(nav)
         is Ecran.Photo -> evenement(e.ref)?.let { PhotoVue(nav, it, e.nom) } ?: LaunchedEffect(e) { nav.accueil() }
     }
 }

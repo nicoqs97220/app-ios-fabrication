@@ -18,7 +18,13 @@ def lire(debut):
 
 r.adb("shell", "pm", "clear", r.P); r.adb("shell", "pm", "grant", r.P, "android.permission.CAMERA"); r.http(f"/fin/{int(time.time() * 1000) + 5 * 3600_000}")
 faux("marque/canon")
-r.adb("shell", "am", "start", "-W", "-n", r.P + "/.MainActivity", "--es", "cable", "10.0.2.2:8791"); r.attendre("Préparer mon premier événement", 60)
+for _essai in range(3):  # démarrage à froid parfois lent sur l'émulateur : on relance l'app si l'accueil ne monte pas
+    r.adb("shell", "am", "start", "-W", "-n", r.P + "/.MainActivity", "--es", "cable", "10.0.2.2:8791")
+    try:
+        r.attendre("Préparer mon premier événement", 45); break
+    except SystemExit:
+        if _essai == 2: raise
+        time.sleep(3)
 r.toucher("Préparer mon premier événement"); r.attendre("Ton nom"); r.ecrire("Ton nom", "Lea Essai"); r.ecrire("Adresse mail", "essai@example.com")
 r.toucher("Créer mon compte"); r.attendre("Ton compte est prêt"); r.toucher("Continuer"); r.attendre("Nouvel événement"); r.ecrire("Nom de l'événement", "Mariage"); r.toucher("Couleur"); r.toucher("Moyen"); r.toucher("Enregistrer")
 r.attendre("Lancer le photobooth"); r.vue("photographe-0-fiche"); r.toucher("Mode photographe"); total = 0; rate = []

@@ -84,6 +84,52 @@ final class EssaisTactiles: XCTestCase {
         app.buttons["Fermer le diaporama"].tap()
     }
 
+    private func contient(_ t: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", t)).firstMatch
+    }
+
+    /// Un photographe : crée l'événement, touche « Mode photographe », branche son appareil, prend trois photos, revient.
+    func test9Photographe() {
+        app.launchEnvironment["CABLE"] = "http://localhost:8790"
+        ouvrir("complet")
+        let plus = app.navigationBars.buttons.element(boundBy: app.navigationBars.buttons.count - 1)
+        XCTAssertTrue(plus.waitForExistence(timeout: 20))
+        plus.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let nouveau = app.buttons["Nouvel événement"]
+        XCTAssertTrue(nouveau.waitForExistence(timeout: 10)); nouveau.tap()
+        let nom = app.textFields["Nom (ex. Mariage Julie & Marc)"]
+        XCTAssertTrue(nom.waitForExistence(timeout: 10)); nom.tap(); nom.typeText("Mariage photographe\n")
+        for titre in ["Photo", "Vidéo 360"] {
+            let s = app.switches[titre].firstMatch
+            atteindre(s); s.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        }
+        app.navigationBars.buttons["Créer"].tap()
+        let ok = app.alerts.buttons["OK"]
+        XCTAssertTrue(ok.waitForExistence(timeout: 10)); ok.tap()
+        let ligne = app.staticTexts["Mariage photographe"].firstMatch
+        XCTAssertTrue(ligne.waitForExistence(timeout: 10)); ligne.tap()
+        let mode = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Mode photographe'")).firstMatch
+        _ = mode.waitForExistence(timeout: 5); atteindre(mode); photo("P1-bouton"); mode.tap()
+        XCTAssertTrue(app.navigationBars["Mode photographe"].waitForExistence(timeout: 10), "écran absent")
+        photo("P2-recherche")
+        XCTAssertTrue(contient("Canon EOS 2000D : prends tes photos").waitForExistence(timeout: 40), "appareil pas relié")
+        photo("P3-relie")
+        let ligneTrois = app.descendants(matching: .any).matching(NSPredicate(format: "label == '3' OR value == '3' OR label CONTAINS 'Photos reçues, 3'")).firstMatch
+        let trois = ligneTrois.waitForExistence(timeout: 60); photo("P4-trois-photos")
+        XCTAssertTrue(trois, "trois photos attendues")
+        XCTAssertTrue(contient("Tout est en ligne").waitForExistence(timeout: 60), "photos pas en ligne"); photo("P5-en-ligne")
+        app.swipeUp(); sleep(1); photo("P6-qr")
+        let noir = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Écran noir'")).firstMatch
+        atteindre(noir); noir.tap(); sleep(1); photo("P7-ecran-noir")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 2)
+        let terminer = app.navigationBars.buttons["Terminer"]
+        XCTAssertTrue(terminer.waitForExistence(timeout: 10)); terminer.tap()
+        XCTAssertTrue(app.navigationBars["Mode photographe"].waitForNonExistence(timeout: 10), "écran resté ouvert")
+        let compte = contient("(3)")
+        for _ in 0..<14 where !compte.exists { app.swipeUp(velocity: .slow) }
+        photo("P8-evenement"); XCTAssertTrue(compte.exists, "les trois photos ne sont pas dans l'événement")
+    }
+
     private func seancePhoto(questionnaire: Bool) {
         let tel = app.segmentedControls.buttons["Photothèque"]
         atteindre(tel); tel.tap()

@@ -140,10 +140,32 @@ struct PhotographeView: View {
         }
         .statusBarHidden(ecranNoir)
         .interactiveDismissDisabled()
-        .onAppear { UIApplication.shared.isIdleTimerDisabled = true; appareil.ecouter(true) }
+        .onAppear {
+            UIApplication.shared.isIdleTimerDisabled = true
+            appareil.ecouter(true)
+            #if DEBUG
+            essaiSansCable()
+            #endif
+        }
         .onDisappear { appareil.ecouter(false) }
         .task { await appareil.recevoir { await reception.traiter($0, evenement, avecCadre: avecCadre && cadrePossible) } }
     }
+
+    #if DEBUG
+    /// Essai au doigt (variable CABLE) : le faux appareil se branche, puis prend trois photos.
+    private func essaiSansCable() {
+        guard let c = ProcessInfo.processInfo.environment["CABLE"], let u = URL(string: c) else { return }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 6_000_000_000)
+            _ = try? await URLSession.shared.data(from: u.appendingPathComponent("marque/canon"))
+            await appareil.brancherFaux(u.appendingPathComponent("ptp"), marque: 0x04A9, nom: "Canon EOS 2000D")
+            for _ in 0..<3 {
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                _ = try? await URLSession.shared.data(from: u.appendingPathComponent("photo"))
+            }
+        }
+    }
+    #endif
 
     @ViewBuilder private var etat: some View {
         switch appareil.etat {

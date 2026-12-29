@@ -108,7 +108,7 @@ object Compte {
         withContext(Dispatchers.Main) { identifiant = null; pseudo = null; code = null; nom = null; fin = 0; coupe = false; verrou = false; qr = ""; appareils = emptyList(); cle = null; p.edit().clear().putInt("demos", demos).apply() }
     }
 
-    private suspend fun essai(f: suspend () -> Unit): String? = try { f(); null } catch (e: ErreurServeur) { e.message } catch (e: java.io.IOException) { "Pas de réseau : réessaie dans un instant." } catch (e: Exception) { e.message ?: "Erreur inconnue." }
+    private suspend fun essai(f: suspend () -> Unit): String? = try { f(); null } catch (e: ErreurServeur) { e.message } catch (e: java.io.IOException) { "Pas de réseau : réessaie dans un instant." } catch (e: Exception) { android.util.Log.e("MPP", "compte", e); e.message ?: "Erreur inconnue." }
 
     /** L'état part à 360 FWI ; la fin de l'accès en revient. Sans réseau, l'accès gardé sur le téléphone continue. */
     suspend fun synchroniser() {

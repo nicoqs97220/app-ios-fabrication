@@ -32,6 +32,7 @@ class ParcoursTest {
     private fun ecrire(champ: String, t: String) { r.onNodeWithTag(champ).performScrollTo().performTextReplacement(t) }
 
     @Test fun parcours() {
+        runBlocking { Compte.supprimer() }
         attendre("Préparer mon premier événement"); vue("01-accueil")
         toucher("Préparer mon premier événement"); attendre("Créer mon compte")
         ecrire("Ton nom", "Léa Essai"); ecrire("Adresse mail", "essai@example.com"); vue("02-inscription")
@@ -47,11 +48,11 @@ class ParcoursTest {
             if (t == "Photo") toucher("Essayer en démo, gratuitement") else toucher("Refaire une démo")
             declencheur(); r.onNodeWithText(t).performClick(); r.onNodeWithTag("declencher").performClick(); attendre("Préparez-vous !", 5000); if (t == "Photo") vue("07a-preparez-vous")
             attendre("C'était une démo", 120000); attendre("reste en ligne 24 heures", 30000); vue(n); assertTrue(Stock.evenements.single().fichiers.isEmpty())
-            val d = java.net.URL("http://localhost:8787/v/demo/1.jpg").readBytes(); File(inst.targetContext.cacheDir, "$n.jpg").also { it.writeBytes(d); copier(it) }
+            val d = java.net.URL("${BuildConfig.SERVEUR}/v/demo/1.jpg").readBytes(); File(inst.targetContext.cacheDir, "$n.jpg").also { it.writeBytes(d); copier(it) }
             BitmapFactory.decodeByteArray(d, 0, d.size).let { assertTrue("démo trop grande : ${it.width}×${it.height}", maxOf(it.width, it.height) <= 660) }
         }
         toucher("Terminer"); assertEquals(2, Compte.demos)
-        java.net.URL("http://localhost:8787/fin/${System.currentTimeMillis() + 5 * 3600_000}").readText(); runBlocking { Compte.synchroniser() }; attendre("Il te reste 5 h"); vue("07d-temps-restant")
+        java.net.URL("${BuildConfig.SERVEUR}/fin/${System.currentTimeMillis() + 5 * 3600_000}").readText(); runBlocking { Compte.synchroniser() }; attendre("Il te reste 5 h"); vue("07d-temps-restant")
         toucher("Diaporama sur une télé ou un ordinateur"); attendre("Envoie-toi le lien"); vue("07e-tele"); r.onNodeWithContentDescription("Retour").performClick(); attendre("Lancer le photobooth")
         toucher("Lancer le photobooth"); declencheur()
         Thread.sleep(4000); vue("08-photobooth"); r.onNodeWithTag("declencher").performClick()
@@ -90,7 +91,7 @@ class ParcoursTest {
         r.onNodeWithContentDescription("Mon compte").performClick(); attendre("1 appareil sur 2"); r.onNodeWithText("Contact et assistance").performScrollTo(); vue("21-mon-compte")
         assertEquals(k, Compte.codeQr(lireQr(qr(Compte.qr))!!))
         toucher("Contact et assistance"); ecrire("Que s'est-il passé ?", "Essai de message"); toucher("Envoyer à 360 FWI"); attendre("Message envoyé"); vue("22-contact")
-        assertTrue(java.net.URL("http://localhost:8787/messages").readText().contains("Essai de message"))
+        assertTrue(java.net.URL("${BuildConfig.SERVEUR}/messages").readText().contains("Essai de message"))
         r.onNodeWithContentDescription("Retour").performClick(); attendre("Mon QR code"); r.onNodeWithContentDescription("Retour").performClick()
         runBlocking { Compte.supprimer() }
         r.onNodeWithContentDescription("Mon compte").performClick(); toucher("J'ai un compte"); ecrire("Identifiant", "plein"); ecrire("Mot de passe", "x"); toucher("Me connecter")

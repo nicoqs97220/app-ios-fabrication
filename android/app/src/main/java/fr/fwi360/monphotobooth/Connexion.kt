@@ -127,9 +127,9 @@ fun LecteurQr(lu: (String) -> Unit) {
 /** En-tête aux couleurs de l'application, avec le logo 360 FWI. */
 @Composable
 fun EnTeteLogo() = Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(Color(0xFFFF785A), Color(0xFFDE3094))))) {
-    Image(painterResource(R.drawable.logo360), null, Modifier.align(Alignment.CenterEnd).size(210.dp).offset(60.dp, 14.dp).rotate(-14f), colorFilter = ColorFilter.tint(Color.White), alpha = 0.13f)
+    Box(Modifier.matchParentSize()) { Image(painterResource(R.drawable.logo360), null, Modifier.align(Alignment.CenterEnd).requiredSize(210.dp).offset(60.dp, 14.dp).rotate(-14f), colorFilter = ColorFilter.tint(Color.White), alpha = 0.13f) }
     Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-        Image(painterResource(R.drawable.logo360), "Logo 360 FWI", Modifier.size(88.dp).background(Color.White, CircleShape).padding(10.dp)); Spacer(Modifier.width(16.dp))
+        Image(painterResource(R.drawable.logo360), "Logo 360 FWI", Modifier.size(88.dp).background(Color.White, CircleShape).padding(5.dp)); Spacer(Modifier.width(16.dp))
         Column { Text("Mon Photobooth Perso", color = Color.White, fontSize = 22.sp, lineHeight = 26.sp, fontWeight = FontWeight.Black); Text("by 360 FWI", color = Color.White, fontWeight = FontWeight.SemiBold) }
     }
 }

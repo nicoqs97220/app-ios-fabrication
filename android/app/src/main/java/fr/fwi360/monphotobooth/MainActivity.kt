@@ -49,7 +49,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b); enableEdgeToEdge(); if (b == null) lienRecu(intent)
         setContent {
-            val c = if (isSystemInDarkTheme()) darkColorScheme(primary = Color(0xFFE8B84B), onPrimary = Color(0xFF2A1E00)) else lightColorScheme(primary = Color(0xFF8A5A00), onPrimary = Color.White)
+            val c = if (isSystemInDarkTheme()) darkColorScheme(primary = Color(0xFFFF8FB4), onPrimary = Color(0xFF4A0024), secondaryContainer = Color(0xFF6E1B40), onSecondaryContainer = Color(0xFFFFD9E3)) else lightColorScheme(primary = Color(0xFFB8246A), onPrimary = Color.White, secondaryContainer = Color(0xFFFFD5E1), onSecondaryContainer = Color(0xFF3E001D), background = Color(0xFFFFF8F8), surface = Color(0xFFFFF8F8), surfaceContainerHighest = Color(0xFFF7E7EB), surfaceVariant = Color(0xFFF7E7EB))
             MaterialTheme(colorScheme = c) { Surface(Modifier.fillMaxSize()) { Contenu() } }
         }
     }

@@ -22,6 +22,12 @@ class ParcoursTest {
     @get:Rule(order = 0) val permis: GrantPermissionRule = GrantPermissionRule.grant(Manifest.permission.CAMERA)
     @get:Rule(order = 1) val r = createAndroidComposeRule<MainActivity>()
 
+    companion object {
+        // Au moment d'un plantage : ce que fait chaque fil d'exécution, dans le journal.
+        init { val d = Thread.getDefaultUncaughtExceptionHandler(); Thread.setDefaultUncaughtExceptionHandler { t, x ->
+            for ((f, p) in Thread.getAllStackTraces()) if (p.any { it.className.contains("compose") || it.className.contains("fwi360") }) android.util.Log.e("MPP", "FIL ${f.name}\n" + p.take(60).joinToString("\n"))
+            d?.uncaughtException(t, x) } }
+    }
     private val inst = InstrumentationRegistry.getInstrumentation()
     private fun sh(c: String) = ParcelFileDescriptor.AutoCloseInputStream(inst.uiAutomation.executeShellCommand(c)).use { it.readBytes() }
     private fun vue(n: String) { Thread.sleep(700); sh("mkdir -p /sdcard/Download/vues"); sh("screencap -p /sdcard/Download/vues/$n.png") }
@@ -77,7 +83,7 @@ class ParcoursTest {
             r.onNodeWithText("Suivant").performClick()
         }
         declencheur()
-        r.onNodeWithContentDescription("Fermer").performClick(); attendre("Il reste 49 photos sur 50"); for (x in e.fichiers) jusqua(15000) { r.onAllNodesWithContentDescription(x.name).fetchSemanticsNodes().isNotEmpty() }; vue("11-apres")
+        r.onNodeWithContentDescription("Fermer").performClick(); attendre("Il reste 49 photos sur 50"); for (x in e.fichiers) try { jusqua(15000) { r.onAllNodesWithContentDescription(x.name).fetchSemanticsNodes().isNotEmpty() } } catch (y: Throwable) { throw AssertionError("vignette absente : ${x.name} ; fichiers ${e.fichiers.map { it.name }} ; à l'écran ${r.onAllNodesWithTag("vignette").fetchSemanticsNodes().size} ; relue ${lireVignette(x, 300)?.width}", y) }; vue("11-apres")
         r.onAllNodesWithTag("vignette")[2].performScrollTo().performClick(); attendre("Retirer"); toucher("Retirer"); attendre("Oui, retirer"); r.onNodeWithText("Oui, retirer").performClick()
         attendre("Lancer le photobooth"); assertTrue(Stock.evenements.single().photos.isEmpty())
     }

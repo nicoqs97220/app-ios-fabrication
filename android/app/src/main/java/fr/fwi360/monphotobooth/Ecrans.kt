@@ -334,7 +334,7 @@ fun petiteImage(f: File) = File(f.parentFile, f.nameWithoutExtension + ".vignett
 fun lireVignette(f: File, cote: Int): Bitmap? = try {
     if (f.extension == "mp4" && petiteImage(f).exists()) Dessin.lire(petiteImage(f).readBytes(), cote)
     else if (f.extension == "mp4") android.media.MediaMetadataRetriever().let { r -> try { r.setDataSource(f.path); r.getFrameAtTime(0) } finally { r.release() } } else Dessin.lire(f.readBytes(), cote)
-} catch (e: Exception) { null }
+} catch (e: Exception) { android.util.Log.e("MPP", "vignette ${f.name}", e); null }
 
 /** Photo, GIF qui bouge ou vidéo qui tourne en boucle. */
 @Composable
@@ -352,7 +352,8 @@ fun Souvenir(f: File, modifier: Modifier) {
 
 @Composable
 fun Vignette(f: File, cote: Int, clic: () -> Unit) {
-    val b by produceState<Bitmap?>(null, f) { value = withContext(Dispatchers.IO) { lireVignette(f, 300) } }
+    // Un fichier encore en cours d'écriture s'ouvre à l'essai suivant.
+    val b by produceState<Bitmap?>(null, f) { for (essai in 1..5) { value = withContext(Dispatchers.IO) { lireVignette(f, 300) }; if (value != null) break; kotlinx.coroutines.delay(1000) } }
     Box(Modifier.size(cote.dp).background(Color.LightGray, RoundedCornerShape(8.dp)).clickable(onClick = clic).testTag("vignette")) { b?.let { Image(it.asImageBitmap(), f.name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) } }
 }
 

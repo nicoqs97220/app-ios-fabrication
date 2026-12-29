@@ -68,11 +68,46 @@ final class Essai {
                 try await photos()
                 await diaporama()
             }
-            if partie != "photos" { try await videos(partie) }
+            if partie == "tout" || partie == "photographe" { try await photographe() }
+            if partie != "photos" && partie != "photographe" { try await videos(partie) }
         } catch { note(false, "arrêt : \(error.localizedDescription)") }
         rapport += "FIN\n"
         try? rapport.write(to: sortie.appendingPathComponent("rapport.txt"), atomically: true, encoding: .utf8)
         dire("FIN")
+    }
+
+    /// Faux appareil photo (outils/faux-appareil.py) : chaque marque annonce ses photos à sa façon. Pas la preuve d'un vrai appareil.
+    private func photographe() async throws {
+        let base = URL(string: "http://localhost:8790")!
+        struct Etat: Decodable { let vendeur: Int; let nom: String; let prises: Int; let lues: Int; let refus: [String] }
+        func demander(_ p: String) async throws -> Etat {
+            try JSONDecoder().decode(Etat.self, from: try await URLSession.shared.data(from: base.appendingPathComponent(p)).0)
+        }
+        for marque in ["canon", "nikon", "nikonz", "sony", "autre"] {
+            let a = try await demander("marque/\(marque)")
+            var p = ReglagesPhoto(); p.format = .ecran
+            let e = try biblio.creer(nom: "Photographe \(marque)", date: Date(), cadre: nil, extensionCadre: "png", musique: nil, dureeCapture: 9, types: [.photo], photo: p)
+            let reception = Reception(), avecCadre = marque == "nikon"
+            await AppareilPhotoUSB.partage.brancherFaux(base.appendingPathComponent("ptp"), marque: a.vendeur, nom: a.nom)
+            let tache = Task { @MainActor in await AppareilPhotoUSB.partage.recevoir { await reception.traiter($0, e, avecCadre: avecCadre) } }
+            for _ in 0..<3 { _ = try await demander("photo"); try await Task.sleep(nanoseconds: 300_000_000) }
+            for _ in 0..<120 where await reception.recues < 3 { try await Task.sleep(nanoseconds: 500_000_000) }
+            try await Task.sleep(nanoseconds: 3_000_000_000)   // une photo reçue deux fois se verrait ici
+            for _ in 0..<2 { _ = try await demander("brute") }
+            for _ in 0..<40 where await AppareilPhotoUSB.partage.brutesDeSuite < 2 { try await Task.sleep(nanoseconds: 500_000_000) }
+            let alerte = await AppareilPhotoUSB.partage.brutesDeSuite >= 2
+            tache.cancel(); await tache.value
+            let l = biblio.sorties(de: e), fin = try await demander("etat"), n = await reception.recues
+            note(n == 3 && l.count == 3 && fin.lues == 3 && fin.refus.isEmpty, "\(marque) : \(n) photos reçues sur 3, \(l.count) dans l'événement, refus : \(fin.refus)")
+            note(alerte, "\(marque) : RAW seul signalé")
+            if let u = l.first, let i = UIImage(contentsOfFile: u.path) {
+                let large = i.size.width * i.scale, haut = i.size.height * i.scale
+                note(avecCadre ? (large == 1080 && haut == 1920) : (max(large, haut) <= 3000 && large != 1080), "\(marque) : photo \(Int(large))×\(Int(haut)) \(avecCadre ? "avec le cadre" : "entière")")
+                copier(u, "photographe-\(marque)")
+                await verifierEnvoi(u, "photographe \(marque)")
+            } else { note(false, "\(marque) : photo illisible") }
+            if n != 3 { for x in await AppareilPhotoUSB.partage.lignes { note(true, "journal : " + x) } }
+        }
     }
 
     private func photos() async throws {

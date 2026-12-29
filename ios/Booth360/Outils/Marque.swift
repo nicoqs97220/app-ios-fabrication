@@ -39,7 +39,7 @@ enum Marque {
 
     static var types: [TypeSeance] { TypeSeance.allCases.filter(autorise) }
     static var typeDepart: TypeSeance { client ? (types.first ?? .photo) : .video360 }
-    static let sources: [SourcePrise] = client ? [.iphone, .photo] : SourcePrise.allCases
+    static let sources: [SourcePrise] = client ? [.iphone, .dslr, .photo] : SourcePrise.allCases
 
     /// Version client : les séances demandent une durée en cours. Rempli par ClientApp.
     @MainActor static var ouvert: () -> Bool = { true }

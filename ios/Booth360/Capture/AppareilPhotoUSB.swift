@@ -18,6 +18,7 @@ final class AppareilPhotoUSB: NSObject, ObservableObject {
     enum Langage: String {
         case canon = "Canon EOS"
         case nikon = "Nikon"
+        case sony = "Sony"
         case standard = "standard"
         case bouton = "bouton de l'appareil seulement"
     }
@@ -42,6 +43,24 @@ final class AppareilPhotoUSB: NSObject, ObservableObject {
     private var appareil: ICCameraDevice?
     private var catalogueLu = false
     private var modeDistance = false
+    /// Mode photographe : l'app écoute seulement. Elle ne déclenche pas, ne change aucun réglage, et les originaux restent sur la carte.
+    private var ecoute = false
+    /// Photos déjà connues (carte au branchement, ou déjà reçues) : la même peut être annoncée deux fois.
+    private var vues: Set<UInt32> = []
+    private var cartePassee = false
+    private var prochainTour = Date.distantPast
+    /// Photos RAW reçues de suite sans JPEG : l'appareil est réglé en RAW seul.
+    @Published private(set) var brutesDeSuite = 0
+    #if DEBUG
+    /// Faux appareil des essais (outils/faux-appareil.py), à la place du câble.
+    private var faux: (url: URL, marque: Int)?
+    #endif
+    private var marqueUSB: Int {
+        #if DEBUG
+        if let faux { return faux.marque }
+        #endif
+        return Int(appareil?.usbVendorID ?? 0)
+    }
     private var transaction: UInt32 = 1
     private var viseFaite = false
     private var tacheApercu: Task<Void, Never>?
@@ -64,6 +83,11 @@ final class AppareilPhotoUSB: NSObject, ObservableObject {
         static let objetEntier: UInt16 = 0x1009      // GetObject
         static let declencher: UInt16 = 0x100E       // InitiateCapture
         static let morceau: UInt16 = 0x101B          // GetPartialObject
+        static let poignees: UInt16 = 0x1007         // GetObjectHandles
+        // Sony, réglé sur « PC à distance »
+        static let sonyConnexion: UInt16 = 0x9201    // SDIO_Connect
+        static let sonyFiche: UInt16 = 0x9202        // SDIO_GetExtDeviceInfo
+        static let sonyReglages: UInt16 = 0x9209     // SDIO_GetAllExtDevicePropInfo
         // Canon EOS
         static let regler: UInt16 = 0x9110           // SetDevicePropValueEx
         static let modeDistance: UInt16 = 0x9114     // SetRemoteMode
@@ -78,6 +102,7 @@ final class AppareilPhotoUSB: NSObject, ObservableObject {
         static let imageDirecte: UInt16 = 0x9153     // GetViewFinderData
         // Nikon
         static let nikonEvenements: UInt16 = 0x90C7
+        static let nikonEvenementsZ: UInt16 = 0x941C // GetEventEx, boîtiers récents
         static let nikonPret: UInt16 = 0x90C8
         static let nikonDirect: UInt16 = 0x9201
         static let nikonFinDirect: UInt16 = 0x9202
@@ -152,6 +177,9 @@ final class AppareilPhotoUSB: NSObject, ObservableObject {
         posesLibres = nil
         fichiersNouveaux = []
         objets = []
+        vues = []
+        cartePassee = false
+        brutesDeSuite = 0
         direct.image = nil
     }
 
@@ -196,17 +224,24 @@ final class AppareilPhotoUSB: NSObject, ObservableObject {
     private func prendreLaMain() async throws {
         let p = try await envoyer(Op.presentation)
         commandes = Self.commandesConnues(p.donnees)
-        let marque = appareil?.usbVendorID ?? 0
+        let marque = marqueUSB
         if marque == 0x04A9, commandes.isEmpty || commandes.contains(Op.modeDistance) || commandes.contains(Op.evenements) {
             langage = .canon
-        } else if marque == 0x04B0, commandes.contains(Op.nikonDeclencher), commandes.contains(Op.nikonEvenements) {
+        } else if ecoute, marque == 0x054C, commandes.contains(Op.sonyConnexion) {
+            langage = .sony
+        } else if marque == 0x04B0, ecoute ? (commandes.contains(Op.nikonEvenements) || commandes.contains(Op.nikonEvenementsZ))
+                                           : (commandes.contains(Op.nikonDeclencher) && commandes.contains(Op.nikonEvenements)) {
             langage = .nikon
         } else if commandes.contains(Op.declencher) {
             langage = .standard
         } else {
             langage = .bouton
         }
-        noter("\(commandes.count) commandes connues, langage \(langage.rawValue)")
+        noter("\(commandes.count) commandes connues, langage \(langage.rawValue)\(ecoute ? ", écoute seule" : "")")
+        if ecoute {
+            try await ouvrirEcoute()
+            return
+        }
         guard langage == .canon else {
             modeDistance = langage != .bouton
             if modeDistance { noter("Prêt à déclencher") }
@@ -223,6 +258,37 @@ final class AppareilPhotoUSB: NSObject, ObservableObject {
         try await annoncerPlace()
         modeDistance = true
         noter("Prêt à déclencher")
+    }
+
+    /// Mode photographe : on demande seulement à être prévenu des nouvelles photos.
+    private func ouvrirEcoute() async throws {
+        switch langage {
+        case .canon:
+            // Les EOS M veulent un autre mode (libgphoto2, is_canon_eos_m), sauf le M6 Mark II.
+            let hybrideM = nom.hasPrefix("Canon EOS M") && !nom.contains("M6 Mark II")
+            try await exiger(Op.modeDistance, [hybrideM ? 0x15 : 1], "écoute de l'appareil")
+            try await exiger(Op.modeEvenements, [1], "suivi des photos")
+            for _ in 0..<10 {
+                if try await lireEvenements() == 0 { break }
+            }
+            objets = []   // ce qui était déjà sur la carte
+        case .nikon:
+            _ = try await lireEvenements()
+            objets = []
+        case .sony:
+            try await exiger(Op.sonyConnexion, [1, 0, 0], "connexion Sony 1")
+            try await exiger(Op.sonyConnexion, [2, 0, 0], "connexion Sony 2")
+            for _ in 0..<20 {
+                if let r = try? await envoyer(Op.sonyFiche, [0x12C, 1]), r.code == Self.ok, r.donnees.count > 2 { break }
+                try await Task.sleep(nanoseconds: 100_000_000)
+            }
+            try await exiger(Op.sonyConnexion, [3, 0, 0], "connexion Sony 3")
+        default:
+            _ = try await nouveauxSurLaCarte()
+            if marqueUSB == 0x054C { noter("Sony : mettre la connexion USB sur « PC à distance » dans le menu de l'appareil") }
+        }
+        modeDistance = langage != .bouton
+        noter("Prêt à recevoir les photos")
     }
 
     private func annoncerPlace() async throws {
@@ -432,6 +498,131 @@ final class AppareilPhotoUSB: NSObject, ObservableObject {
         throw ErreurMontage.message("Aucune photo reçue de l'appareil photo en 2 minutes.")
     }
 
+    // MARK: - Mode photographe
+
+    /// Entre dans le mode écoute (ou le quitte). L'appareil est rebranché proprement, sans garder les réglages du photobooth.
+    func ecouter(_ oui: Bool) {
+        guard ecoute != oui else { if oui && !estPret { chercher() }; return }
+        ecoute = oui
+        if oui { relancer() } else {
+            oublierAppareil()
+            navigateur?.stop()
+            navigateur?.delegate = nil
+            navigateur = nil
+            etat = .absent
+        }
+    }
+
+    /// Donne chaque photo JPEG prise avec le bouton de l'appareil, dans l'ordre, jusqu'à l'arrêt de la tâche.
+    func recevoir(_ traiter: (Data) async -> Void) async {
+        var rates = 0
+        while !Task.isCancelled {
+            guard estPret else {
+                if case .erreur = etat {
+                    try? await Task.sleep(nanoseconds: 5_000_000_000)
+                    if case .erreur = etat, !Task.isCancelled { relancer() }
+                }
+                try? await Task.sleep(nanoseconds: 400_000_000)
+                continue
+            }
+            do {
+                if let d = try await photoSuivante() { await traiter(d) } else { try await Task.sleep(nanoseconds: 250_000_000) }
+                rates = 0
+            } catch is CancellationError {
+                return
+            } catch {
+                rates += 1
+                noter("Photo pas reçue : \(error.localizedDescription)")
+                if rates >= 3, estPret { rates = 0; relancer() }
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+        }
+    }
+
+    private func photoSuivante() async throws -> Data? {
+        switch langage {
+        case .canon, .nikon: _ = try await lireEvenements()
+        case .sony: try await lireSony()
+        default:
+            if Date() >= prochainTour {
+                prochainTour = Date().addingTimeInterval(1.2)
+                for n in (try? await nouveauxSurLaCarte()) ?? [] { try await ajouterDepuisFiche(n) }
+            }
+        }
+        while let o = objets.first {
+            if langage != .sony, vues.contains(o.poignee) { objets.removeFirst(); continue }
+            // 0x3801 et 0x3808 = JPEG. Le reste (RAW, HEIF, vidéo) n'est pas téléchargé, sauf Sony qui n'envoie la suite qu'après.
+            let jpeg = o.format == 0x3801 || o.format == 0x3808
+            guard jpeg || langage == .sony else {
+                objets.removeFirst(); vues.insert(o.poignee); brutesDeSuite += 1
+                continue
+            }
+            let d = try await telecharger(o)   // en cas d'échec, la photo reste dans la liste et sera redemandée
+            objets.removeFirst()
+            vues.insert(o.poignee)
+            if Self.estJpeg(d) { brutesDeSuite = 0; return d }
+            brutesDeSuite += 1
+        }
+        while !fichiersNouveaux.isEmpty {   // annoncées par iOS
+            let f = fichiersNouveaux.removeFirst()
+            guard !vues.contains(f.ptpObjectHandle) else { continue }
+            vues.insert(f.ptpObjectHandle)
+            guard ["jpg", "jpeg"].contains(((f.name ?? "") as NSString).pathExtension.lowercased()) else { brutesDeSuite += 1; continue }
+            let d = try await lire(f)
+            if Self.estJpeg(d) { brutesDeSuite = 0; noter("Photo reçue par iOS : \(d.count / 1024) Ko"); return d }
+        }
+        return nil
+    }
+
+    /// Autres marques : compare la carte à ce qu'on connaît déjà. Le premier passage note ce qui s'y trouve.
+    private func nouveauxSurLaCarte() async throws -> [UInt32] {
+        guard commandes.contains(Op.poignees) else { return [] }
+        let r = try await envoyer(Op.poignees, [0xFFFF_FFFF, 0, 0])
+        guard r.code == Self.ok, r.donnees.count >= 4 else { return [] }
+        let n = min(Int(r.donnees.u32(0)), (r.donnees.count - 4) / 4)
+        let l = (0..<n).map { r.donnees.u32(4 + 4 * $0) }
+        let nouvelles = l.filter { !vues.contains($0) }
+        if !cartePassee { cartePassee = true; vues.formUnion(l); noter("\(n) fichiers déjà sur la carte"); return [] }
+        return nouvelles
+    }
+
+    private func ajouterDepuisFiche(_ poignee: UInt32) async throws {
+        let f = try await envoyer(Op.ficheObjet, [poignee])
+        guard f.code == Self.ok, f.donnees.count >= 12 else { return }   // pas encore finie d'écrire : au prochain tour
+        guard f.donnees.u16(4) != 0x3001 else { vues.insert(poignee); return }
+        guard !objets.contains(where: { $0.poignee == poignee }) else { return }
+        objets.append(ObjetPhoto(poignee: poignee, format: f.donnees.u16(4), taille: Int(f.donnees.u32(8)), aLiberer: false))
+    }
+
+    /// Sony garde la photo dans sa mémoire et lève un drapeau (réglage D215 au-dessus de 8000) ; elle se lit toujours au même endroit.
+    private func lireSony() async throws {
+        guard objets.isEmpty else { return }
+        let r = try await envoyer(Op.sonyReglages)
+        guard r.code == Self.ok, let i = r.donnees.range(of: Data([0x15, 0xD2, 0x04, 0x00])) else { return }
+        let o = i.lowerBound - r.donnees.startIndex + 8
+        guard o + 2 <= r.donnees.count, r.donnees.u16(o) > 0x8000 else { return }
+        try await ajouterDepuisFiche(0xFFFF_C001)
+    }
+
+    #if DEBUG
+    /// Essais : le faux appareil prend la place du câble.
+    func brancherFaux(_ url: URL, marque: Int, nom n: String) async {
+        ecoute = true
+        oublierAppareil()
+        faux = (url, marque)
+        nom = n
+        do { try await prendreLaMain(); etat = .pret } catch { noter("Faux appareil : \(error.localizedDescription)"); etat = .erreur(error.localizedDescription) }
+    }
+
+    private func envoyerFaux(_ url: URL, _ commande: Data) async throws -> (code: UInt16, donnees: Data) {
+        var q = URLRequest(url: url)
+        q.httpMethod = "POST"
+        q.httpBody = commande
+        let (d, r) = try await URLSession.shared.data(for: q)
+        return (UInt16((r as? HTTPURLResponse)?.value(forHTTPHeaderField: "X-Code") ?? "") ?? 0, d)
+    }
+    #endif
+
     private func relacher() async {
         _ = try? await envoyer(Op.relacher, [2])
         _ = try? await envoyer(Op.relacher, [1])
@@ -480,8 +671,12 @@ final class AppareilPhotoUSB: NSObject, ObservableObject {
     }
 
     private func telecharger(_ o: ObjetPhoto) async throws -> Data {
-        if !commandes.isEmpty && !commandes.contains(Op.morceau) {
-            let r = try await envoyer(Op.objetEntier, [o.poignee], delai: 60)
+        if langage == .sony || (!commandes.isEmpty && !commandes.contains(Op.morceau)) {
+            var r = try await envoyer(Op.objetEntier, [o.poignee], delai: 60)
+            for _ in 0..<20 where r.code == Self.occupe {
+                try await Task.sleep(nanoseconds: 100_000_000)
+                r = try await envoyer(Op.objetEntier, [o.poignee], delai: 60)
+            }
             guard r.code == Self.ok else { throw ErreurMontage.message("La photo n'est pas arrivée (\(hexa(r.code))).") }
             if o.aLiberer { _ = try? await envoyer(Op.bienRecu, [o.poignee]) }
             return r.donnees
@@ -534,7 +729,7 @@ final class AppareilPhotoUSB: NSObject, ObservableObject {
             switch code {
             case 0xC186 where taille >= 24, 0xC1A9 where taille >= 24:     // photo en mémoire, à venir chercher
                 objets.append(ObjetPhoto(poignee: d.u32(o + 8), format: d.u16(o + 12), taille: Int(d.u32(o + 20)), aLiberer: true))
-            case 0xC181 where taille >= 32, 0xC1A7 where taille >= 32:     // photo ajoutée sur la carte
+            case 0xC181 where taille >= 32, 0xC1A7 where taille >= 32, 0xC1B6 where taille >= 32:     // photo ajoutée sur la carte
                 let f = d.u16(o + 16)
                 if f != 0x3001 {                        // 0x3001 = dossier
                     objets.append(ObjetPhoto(poignee: d.u32(o + 8), format: f, taille: Int(d.u32(o + 28)), aLiberer: false))
@@ -550,6 +745,7 @@ final class AppareilPhotoUSB: NSObject, ObservableObject {
 
     /// Nikon : un nombre, puis pour chaque évènement un code et un numéro d'objet.
     private func lireEvenementsNikon() async throws -> Int {
+        if !commandes.contains(Op.nikonEvenements) { return try await lireEvenementsNikonZ() }
         let r = try await envoyer(Op.nikonEvenements)
         guard r.code == Self.ok, r.donnees.count >= 2 else { return 0 }
         let d = r.donnees
@@ -559,6 +755,23 @@ final class AppareilPhotoUSB: NSObject, ObservableObject {
             let f = try await envoyer(Op.ficheObjet, [poignee])
             guard f.code == Self.ok, f.donnees.count >= 12, f.donnees.u16(4) != 0x3001 else { continue }
             objets.append(ObjetPhoto(poignee: poignee, format: f.donnees.u16(4), taille: Int(f.donnees.u32(8)), aLiberer: false))
+        }
+        return n
+    }
+
+    /// Nikon récents : chaque évènement a un nombre variable de paramètres.
+    private func lireEvenementsNikonZ() async throws -> Int {
+        let r = try await envoyer(Op.nikonEvenementsZ)
+        guard r.code == Self.ok, r.donnees.count >= 4 else { return 0 }
+        let d = r.donnees
+        let n = Int(d.u16(0))
+        var o = 4
+        for _ in 0..<n {
+            guard o + 4 <= d.count else { break }
+            let code = d.u16(o), p = Int(d.u16(o + 2))
+            guard p <= 5, o + 4 + 4 * p <= d.count else { break }
+            if code == 0x4002, p >= 1 { try await ajouterDepuisFiche(d.u32(o + 4)) }
+            o += 4 + 4 * p
         }
         return n
     }
@@ -598,8 +811,6 @@ final class AppareilPhotoUSB: NSObject, ObservableObject {
         defer {
             if fileAttente.isEmpty { cableOccupe = false } else { fileAttente.removeFirst().resume() }
         }
-        guard let a = appareil else { throw ErreurMontage.message("Appareil photo débranché.") }
-
         // Bloc de commande PTP : longueur, type 1, code, numéro, paramètres (petit-boutiste).
         var c = Data()
         c.ajouter32(UInt32(12 + 4 * parametres.count))
@@ -608,6 +819,10 @@ final class AppareilPhotoUSB: NSObject, ObservableObject {
         c.ajouter32(transaction)
         for p in parametres { c.ajouter32(p) }
         transaction &+= 1
+        #if DEBUG
+        if let faux { return try await envoyerFaux(faux.url, c + (sortie ?? Data())) }
+        #endif
+        guard let a = appareil else { throw ErreurMontage.message("Appareil photo débranché.") }
 
         let uneFois = UneFois<(Data, Data)>()
         let (donnees, reponse) = try await withCheckedThrowingContinuation { (s: CheckedContinuation<(Data, Data), Error>) in

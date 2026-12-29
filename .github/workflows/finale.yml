@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        partie: [gif]
+        partie: [photographe]
         genre: [iPhone]
         mac: [macos-15-intel]
     runs-on: ${{ matrix.mac }}
@@ -38,6 +38,7 @@ jobs:
       - name: Galerie et imprimante d'essai
         run: |
           nohup python3 outils/galerie-essai.py > galerie.log 2>&1 &
+          nohup python3 outils/faux-appareil.py > faux.log 2>&1 &
           mkdir -p papier
           which ippeveprinter && (nohup ippeveprinter -p 8631 -k -d "$PWD/papier" -f image/jpeg,application/pdf,image/urf -r _print,_universal -v "Imprimante essai" > imprimante.log 2>&1 &)
           sleep 3; curl -s localhost:8787/l/x; cat imprimante.log || true

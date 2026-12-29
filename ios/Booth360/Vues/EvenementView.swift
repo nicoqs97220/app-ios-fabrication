@@ -46,6 +46,7 @@ struct EvenementView: View {
     @State var dslrOuvert = false
     @State var accesDemande = false
     @State var demo = false
+    @State var photographe = false
     @State var choixPhoto: PhotosPickerItem?
     @State var videoImportee: URL?
     @State var chargementPhoto = false
@@ -75,7 +76,7 @@ struct EvenementView: View {
         return "Événement clôturé. Les effacer libère de la place sur l'\(Appareil.nom) : l'app vérifie d'abord que chaque vidéo est bien en ligne."
     }
 
-    /// L'app client n'a ni GoPro ni Canon : sans choix enregistré, c'est la caméra de l'appareil.
+    /// L'app client n'a pas la GoPro : sans choix enregistré, c'est la caméra de l'appareil.
     private var source: SourcePrise {
         let s = SourcePrise(rawValue: sourceBrute) ?? .gopro
         return Marque.sources.contains(s) ? s : .iphone
@@ -323,6 +324,15 @@ struct EvenementView: View {
             }
             .disabled(cloture != nil)   // événement clôturé : plus de nouvelles prises
 
+            // Demande de NicosS (29/12/2026) : un photographe garde son appareil, ses photos arrivent ici par le câble.
+            if r.typesSeance.contains(.photo) && Marque.autorise(.photo) && cloture == nil {
+                Section {
+                    Button { if Marque.ouvert() { photographe = true } else { accesDemande = true } } label: {
+                        LigneLegende("Mode photographe", "camera.badge.ellipsis", "Branche ton appareil photo avec un câble. Chaque photo que tu prends arrive ici et part dans la galerie des invités.")
+                    }
+                }
+            }
+
             Section("Photos et vidéos de l'événement (\(sorties.count))") {
                 if sorties.isEmpty {
                     Text("Pas encore de photo ni de vidéo.").foregroundColor(.secondary)
@@ -441,6 +451,7 @@ struct EvenementView: View {
             }
         }
         .fullScreenCover(isPresented: $diaporama) { DiaporamaView(evenement: evenement) }
+        .fullScreenCover(isPresented: $photographe, onDismiss: { sorties = bibliotheque.sorties(de: evenement) }) { PhotographeView(evenement: evenement) }
         .sheet(item: $fenetre, onDismiss: { nbReponses = Reponses.lire(evenement.dossier).count }) { f in
             if f == .reponses { ReponsesView(evenement: evenement) } else { NavigationStack {
                 ScrollView {

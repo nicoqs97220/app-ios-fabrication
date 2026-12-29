@@ -52,6 +52,7 @@ extension ClientApp {
         case "temps": List { TempsRestant(fin: Date().addingTimeInterval(5 * 3600 + 900)); TempsRestant(fin: Date().addingTimeInterval(1500)); TempsRestant(fin: Date().addingTimeInterval(3 * 86400 + 7300)); TempsRestant(fin: Date().addingTimeInterval(-60)) }
         case "tele": ScrollView { DiaporamaTeleView(nom: "Mariage Julie & Marc", lien: "https://exemple.fr/d/essai").padding() }
         case "evenement": NavigationStack { EssaiEvenement() }
+        case "photographe": EssaiEvenement(photographe: true)
         case "demo": EssaiDemo().preferredColorScheme(.dark)
         default: AccueilClientView()
         }
@@ -64,9 +65,10 @@ extension ClientApp {
 #if DEBUG
 private struct EssaiEvenement: View {
     @EnvironmentObject var b: Bibliotheque
+    var photographe = false
     @State private var e: EvenementLocal?
     var body: some View {
-        Group { if let e { EvenementView(depart: e) } else { ProgressView() } }
+        Group { if let e, photographe { PhotographeView(evenement: e) } else if let e { EvenementView(depart: e) } else { ProgressView() } }
             .onAppear { e = b.evenements.first ?? (try? b.creer(nom: "Mariage Julie & Marc", date: Date(), cadre: nil, extensionCadre: "png", musique: nil, dureeCapture: 9, types: [.photo, .boomerang], decompte: 10)) }
     }
 }

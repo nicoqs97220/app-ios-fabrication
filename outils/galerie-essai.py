@@ -47,6 +47,8 @@ class H(http.server.BaseHTTPRequestHandler):
         if p[0] == "fin":   # ouvre l'accès du compte d'essai jusqu'à cette date
             FIN[0] = int(p[1])
             return s.rep(200, {"ok": True})
+        if p[0] == "noms":
+            return s.rep(200, {"noms": [list(k) for k in F]})
         if p[0] == "messages":
             return s.rep(200, {"messages": MESSAGES})
         if p[0] == "tarifs":

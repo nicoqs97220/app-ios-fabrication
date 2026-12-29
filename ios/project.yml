@@ -12,12 +12,22 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.7.2"
-    CURRENT_PROJECT_VERSION: "22"
+    MARKETING_VERSION: "0.7.3"
+    CURRENT_PROJECT_VERSION: "23"
     CODE_SIGN_STYLE: Manual
     CODE_SIGN_IDENTITY: ""
     CODE_SIGNING_REQUIRED: "NO"
     DEVELOPMENT_TEAM: ""
+  configs:
+    # Version installée : sans table des noms ni chemins de fichiers, plus difficile à relire.
+    Release:
+      DEPLOYMENT_POSTPROCESSING: "YES"
+      STRIP_INSTALLED_PRODUCT: "YES"
+      STRIP_STYLE: all
+      STRIP_SWIFT_SYMBOLS: "YES"
+      GCC_GENERATE_DEBUGGING_SYMBOLS: "NO"
+      SWIFT_COMPILATION_MODE: wholemodule
+      OTHER_SWIFT_FLAGS: "$(inherited) -file-prefix-map $(SRCROOT)=."
 
 targets:
   Booth360:
@@ -84,8 +94,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: fr.fwi360.monphotobooth
-        MARKETING_VERSION: "1.1.0"
-        CURRENT_PROJECT_VERSION: "5"
+        MARKETING_VERSION: "1.2.0"
+        CURRENT_PROJECT_VERSION: "6"
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) CLIENT"
         PRODUCT_NAME: MonPhotobooth
         TARGETED_DEVICE_FAMILY: "1,2"

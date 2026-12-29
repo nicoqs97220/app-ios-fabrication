@@ -671,7 +671,8 @@ final class AppareilPhotoUSB: NSObject, ObservableObject {
     }
 
     private func telecharger(_ o: ObjetPhoto) async throws -> Data {
-        if langage == .sony || (!commandes.isEmpty && !commandes.contains(Op.morceau)) {
+        // Fujifilm (04CB) lit mal les photos par morceaux : https://github.com/gphoto/libgphoto2/issues/653
+        if langage == .sony || marqueUSB == 0x04CB || (!commandes.isEmpty && !commandes.contains(Op.morceau)) {
             var r = try await envoyer(Op.objetEntier, [o.poignee], delai: 60)
             for _ in 0..<20 where r.code == Self.occupe {
                 try await Task.sleep(nanoseconds: 100_000_000)

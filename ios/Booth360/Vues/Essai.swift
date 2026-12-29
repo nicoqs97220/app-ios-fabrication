@@ -83,7 +83,7 @@ final class Essai {
         func demander(_ p: String) async throws -> Etat {
             try JSONDecoder().decode(Etat.self, from: try await URLSession.shared.data(from: base.appendingPathComponent(p)).0)
         }
-        for marque in ["canon", "nikon", "nikonz", "sony", "autre"] {
+        for marque in ["canon", "nikon", "nikonz", "sony", "fuji", "autre"] {
             let a = try await demander("marque/\(marque)")
             var p = ReglagesPhoto(); p.format = .ecran
             let e = try biblio.creer(nom: "Photographe \(marque)", date: Date(), cadre: nil, extensionCadre: "png", musique: nil, dureeCapture: 9, types: [.photo], photo: p)

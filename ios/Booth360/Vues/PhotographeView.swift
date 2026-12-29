@@ -85,6 +85,17 @@ struct PhotographeView: View {
                     Text(cadrePossible ? "Sans le cadre, la photo part entière. Avec le cadre, elle est recadrée au format de l'événement." : "La photo part entière.")
                 }
                 Section {
+                    DisclosureGroup("Réglages selon la marque") {
+                        Group {
+                            Text("**Canon** : Aucun mode USB à choisir. Coupe le Wi-Fi de l'appareil : sur plusieurs modèles, il bloque le câble.")
+                            Text("**Nikon** : Aucun mode USB à choisir sur les modèles récents. S'il apparaît comme une clé USB, mets son option USB sur MTP/PTP.")
+                            Text("**Sony** : Dans le menu USB, choisis « PC à distance » (ou « Prise de vue à distance »). Enregistre sur l'appareil ET sur l'ordinateur, pour garder tes photos sur la carte.")
+                            Text("**Fujifilm** : Mode de connexion : « USB TETHER SHOOTING AUTO ». Fais une photo d'essai et vérifie qu'elle est aussi sur la carte : selon le réglage, elle peut ne pas y aller.")
+                            Text("**Autre marque** : Choisis le mode USB « PTP », « MTP » ou « ordinateur », jamais « stockage » ni « webcam ».")
+                            Text("**L'appareil n'est pas trouvé** : prends un câble qui transmet les données, pas un câble de charge. Dans Réglages, Confidentialité et sécurité, regarde « Accessoires filaires ». Puis éteins et rallume l'appareil photo.")
+                        }
+                        .font(.footnote)
+                    }
                     DisclosureGroup("Détails du branchement") {
                         ForEach(Array(appareil.lignes.suffix(20).enumerated()), id: \.offset) { _, l in Text(l).font(.caption.monospaced()) }
                         Button("Envoyer le rapport à 360 FWI") {
@@ -136,8 +147,8 @@ struct PhotographeView: View {
         case .absent:
             HStack { ProgressView(); Text("Je cherche l'appareil photo…") }
             Label("Règle la qualité des photos sur JPEG, ou RAW + JPEG.", systemImage: "1.circle")
-            Label("Sony : dans le menu USB, choisis « PC à distance » et enregistre aussi sur la carte.", systemImage: "2.circle")
-            Label("Branche le câble entre l'appareil photo et l'\(Appareil.nom), puis allume l'appareil.", systemImage: "3.circle")
+            Label("Branche le câble de l'appareil photo. Prise Lightning : passe par l'adaptateur appareil photo d'Apple.", systemImage: "2.circle")
+            Label("Allume l'appareil, puis touche « Autoriser » si l'\(Appareil.nom) le demande.", systemImage: "3.circle")
         }
     }
 }

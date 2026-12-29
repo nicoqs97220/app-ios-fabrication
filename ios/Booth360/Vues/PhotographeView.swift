@@ -8,11 +8,19 @@ final class Reception: ObservableObject {
     @Published private(set) var derniere: UIImage?
     @Published private(set) var message: String?
 
+    /// Le cadre seulement : on ne retire pas le fond et on ne retouche pas le travail d'un photographe.
+    private static func cadreSeul(_ e: EvenementLocal) -> StylePhoto {
+        var s = e.stylePhoto
+        s.retouche = RetouchePhoto()
+        s.filtre = .original
+        return s
+    }
+
     func traiter(_ d: Data, _ evenement: EvenementLocal, avecCadre: Bool) async {
         guard Marque.ouvert() else { message = "Ta durée est terminée : les nouvelles photos ne sont plus mises dans la galerie."; return }
         let maximum = Marque.reglages.photos_max
         if maximum > 0 && CompteurPhotos.utilisees(evenement.dossier) >= maximum { message = "Cet événement a atteint son maximum de \(maximum) photos."; return }
-        let sortie = evenement.prochaineSortie(type: .photo), style = evenement.stylePhoto
+        let sortie = evenement.prochaineSortie(type: .photo), style = Self.cadreSeul(evenement)
         do {
             let petite = try await Task.detached(priority: .userInitiated) { () -> UIImage? in
                 if avecCadre {

@@ -42,7 +42,8 @@ fun PhotographeVue(nav: Navigation, e: Evenement) {
             if (refus != null) withContext(Dispatchers.Main) { message = refus }
             else try {
                 val f = e.nouveauFichier("photo")
-                if (cadre) Dessin.composer(listOf(d), e.style, f) else AppareilUsb.entiere(d, f)
+                if (cadre) Dessin.composer(listOf(d), e.style.copy(fondDerriere = "", beaute = 0, filtre = "original"), f) // jamais de retouche sur le travail du photographe
+                else AppareilUsb.entiere(d, f)
                 val petite = lireVignette(f, 900)
                 withContext(Dispatchers.Main) { derniere = petite; recues++; message = null }
                 Envois.relancer()

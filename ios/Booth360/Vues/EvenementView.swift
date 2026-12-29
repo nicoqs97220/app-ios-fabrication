@@ -98,6 +98,19 @@ struct EvenementView: View {
             if r.forfaitPhotos != nil && r.typesSeance.contains(.photo) {
                 Section { CompteurVue(dossier: evenement.dossier, forfait: r.forfaitPhotos) }
             }
+            // Demande de NicosS (28/12/2026) : la galerie de tout l'événement doit se voir du premier coup d'œil.
+            if let g = Galerie.lienGalerie(evenement: evenement.dossier), let u = URL(string: g) {
+                Section {
+                    Link(destination: u) { LigneLegende("Voir toutes les photos", "photo.stack", "Ouvre la page Internet avec tout ce qui a été pris pendant l'événement.") }
+                    Button { fenetre = .qr } label: { LigneLegende("QR code de la galerie", "qrcode", "À montrer ou à imprimer : les invités le scannent et retrouvent toutes les photos.") }
+                    ShareLink(item: u) { LigneLegende("Envoyer le lien aux invités", "square.and.arrow.up", "Par WhatsApp, SMS ou mail.") }
+                } header: {
+                    Text("Galerie de l'événement")
+                } footer: {
+                    Text(Marque.client ? "Toutes les photos de l'événement au même endroit : un seul lien, un seul QR code, pour tous les invités. La page s'ouvre dès la première photo envoyée." : "Photos, vidéos et livre d'or au même endroit : un seul lien, un seul QR code. La page s'ouvre dès le premier envoi.")
+                }
+            }
+
             Section {
                 if let ref = r.reference {
                     Button {
@@ -117,10 +130,12 @@ struct EvenementView: View {
                     LabeledContent("Format photo", value: r.formatDesPhotos.titre)
                 }
                 LabeledContent("Cadre", value: r.cadre ?? "aucun")
-                if !Marque.client {
-                LabeledContent("Musique", value: r.musique?.fichier ?? "aucune (vidéo muette)")
-                LabeledContent("Prise", value: String(format: "%g s", r.capture.dureeS))
                 LabeledContent("Temps avant la prise", value: String(format: "%g s", r.capture.compteAReboursS))
+                if !Marque.client && r.typesSeance.contains(where: { $0 == .video360 || $0 == .boomerang }) {
+                LabeledContent("Musique", value: r.musique?.fichier ?? "aucune (vidéo muette)")
+                }
+                if !Marque.client && r.typesSeance.contains(.video360) {
+                LabeledContent("Prise", value: String(format: "%g s", r.capture.dureeS))
                 Text(r.resumeMontage)
                     .font(.footnote)
                     .foregroundColor(.secondary)
@@ -129,19 +144,6 @@ struct EvenementView: View {
                     Label(alerte, systemImage: "exclamationmark.triangle")
                         .font(.footnote)
                         .foregroundColor(.orange)
-                }
-            }
-
-            // Demande de NicosS (28/12/2026) : la galerie de toute la soirée doit se voir du premier coup d'œil.
-            if let g = Galerie.lienGalerie(evenement: evenement.dossier), let u = URL(string: g) {
-                Section {
-                    Link(destination: u) { LigneLegende("Voir toutes les photos", "photo.stack", "Ouvre la page Internet avec tout ce qui a été pris pendant l'événement.") }
-                    Button { fenetre = .qr } label: { LigneLegende("QR code de la galerie", "qrcode", "À montrer ou à imprimer : les invités le scannent et retrouvent toutes les photos.") }
-                    ShareLink(item: u) { LigneLegende("Envoyer le lien aux invités", "square.and.arrow.up", "Par WhatsApp, SMS ou mail.") }
-                } header: {
-                    Text("Galerie de l'événement")
-                } footer: {
-                    Text(Marque.client ? "Toutes les photos de la soirée au même endroit : un seul lien, un seul QR code, pour tous les invités. La page s'ouvre dès la première photo envoyée." : "Photos, vidéos et livre d'or au même endroit : un seul lien, un seul QR code. La page s'ouvre dès le premier envoi.")
                 }
             }
 

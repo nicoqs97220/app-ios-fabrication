@@ -60,14 +60,14 @@ final class Essai {
         do {
             contacts()
             questionnaire()
-            // -essai.partie photos ou videos : deux essais côte à côte, sans rien retirer.
+            // -essai.partie photos, videos (360) ou boomerang (et GIF) : trois essais côte à côte, sans rien retirer.
             let partie = UserDefaults.standard.string(forKey: "essai.partie") ?? "tout"
-            if partie != "videos" {
+            if partie == "tout" || partie == "photos" {
                 try await retouches()
                 try await photos()
                 await diaporama()
             }
-            if partie != "photos" { try await videos() }
+            if partie != "photos" { try await videos(partie) }
         } catch { note(false, "arrêt : \(error.localizedDescription)") }
         rapport += "FIN\n"
         try? rapport.write(to: sortie.appendingPathComponent("rapport.txt"), atomically: true, encoding: .utf8)
@@ -154,13 +154,13 @@ final class Essai {
         }
     }
 
-    private func videos() async throws {
+    private func videos(_ partie: String) async throws {
         let cadre = UIGraphicsImageRenderer(size: CGSize(width: 1080, height: 1920), format: { let f = UIGraphicsImageRendererFormat(); f.scale = 1; f.opaque = false; return f }()).image { c in
             UIColor.systemPink.setStroke()
             c.cgContext.stroke(CGRect(x: 30, y: 30, width: 1020, height: 1860), width: 60)
             ("CADRE D'ESSAI" as NSString).draw(at: CGPoint(x: 260, y: 1700), withAttributes: [.font: UIFont.boldSystemFont(ofSize: 70), .foregroundColor: UIColor.white])
         }.pngData()
-        for (type, duree) in [(TypeSeance.video360, 9.0), (.boomerang, Evenement.dureePriseCourte(.boomerang)), (.gif, Evenement.dureePriseCourte(.gif))] {
+        for (type, duree) in [(TypeSeance.video360, 9.0), (.boomerang, Evenement.dureePriseCourte(.boomerang)), (.gif, Evenement.dureePriseCourte(.gif))] where partie == "tout" || (partie == "videos") == (type == .video360) {
             let film = FileManager.default.temporaryDirectory.appendingPathComponent("essai-\(type.rawValue).mov")
             try await filmer(film, duree)
             let e = try biblio.creer(nom: "Essai \(type.rawValue)", date: Date(), cadre: cadre, extensionCadre: "png", musique: nil,

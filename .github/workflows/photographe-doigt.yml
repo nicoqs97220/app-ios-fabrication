@@ -1,13 +1,13 @@
 name: Photographe au doigt
-on: { workflow_dispatch: {}, push: { branches: [photographe-doigt-2] } }
+on: { workflow_dispatch: {}, push: { branches: [photographe-doigt-3] } }
 jobs:
   essai:
     strategy:
       fail-fast: false
       matrix:
         partie: [doigt]
-        genre: [iPhone]
-        mac: [macos-26-intel, macos-15]
+        genre: [iPad]
+        mac: [macos-15]
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 40
     steps:
